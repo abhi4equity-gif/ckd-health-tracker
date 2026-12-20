@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multi-Patient Health Tracker (v4)</title>
+  <title>Multi-Patient Health Tracker (v5)</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -191,7 +191,7 @@
 </head>
 <body>
   <header>
-    <h1>Multi-Patient Health Tracker (v4)</h1>
+    <h1>Multi-Patient Health Tracker (v5)</h1>
     <p>Auto Patient Detection, Tabular Comparison &amp; AI Review</p>
   </header>
 
@@ -365,8 +365,8 @@
     <!-- TAB 5: BACKUP & GEMINI API KEY -->
     <section id="tab-backup" class="tab-panel">
       <div class="card">
-        <h2>Gemini API Key (Optional AI Scan + Detailed Review)</h2>
-        <p class="muted" style="margin-top:0;">Key sirf aapke phone browser ke localStorage mein save hoti hai, GitHub code mein nahi. Key lagane par koi bhi lab report/photo AI se aur zyada accurate read hoti hai aur detailed AI comments milte hain. Bina key ke bhi built-in parser aur comparison summary kaam karta hai.</p>
+        <h2>Gemini API Key (AI Scan + Detailed Review)</h2>
+        <p class="muted" style="margin-top:0;">Key sirf aapke phone browser ke localStorage mein save hoti hai, GitHub code mein nahi. App automatic active Gemini Flash model chunta hai (fallback ke saath).</p>
         <label for="geminiKeyInput">Gemini API Key</label>
         <input type="password" id="geminiKeyInput" placeholder="AIza..." />
         <div class="btn-row">
@@ -408,6 +408,13 @@
     const DB_NAME = "multi_patient_health_v4";
     const DB_VERSION = 1;
     const KEY_STORAGE = "mph_gemini_api_key_v4";
+    const GEMINI_FALLBACK_MODELS = [
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "gemini-3.6-flash",
+      "gemini-3.1-flash-lite",
+      "gemini-2.5-flash-lite"
+    ];
     let db;
     let trendChartInstance = null;
 
@@ -509,6 +516,75 @@
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(file);
       });
+    }
+
+    async function getCandidateGeminiModels(apiKey) {
+      const ordered = [...GEMINI_FALLBACK_MODELS];
+      try {
+        const r = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey)
+        );
+        if (r.ok) {
+          const data = await r.json();
+          const available = (data.models || [])
+            .filter(
+              (m) =>
+                Array.isArray(m.supportedGenerationMethods) &&
+                m.supportedGenerationMethods.includes("generateContent") &&
+                /flash/i.test(m.name || "") &&
+                !/tts|audio|image|live|embedding/i.test(m.name || "")
+            )
+            .map((m) => m.name.replace(/^models\//, ""));
+          available.forEach((name) => {
+            if (!ordered.includes(name)) ordered.push(name);
+          });
+        }
+      } catch {}
+      return ordered;
+    }
+
+    async function callGeminiGenerate(apiKey, bodyObj) {
+      const models = await getCandidateGeminiModels(apiKey);
+      let lastErr = "No compatible Gemini model responded.";
+      for (const model of models) {
+        try {
+          const resp = await fetch(
+            "https://generativelanguage.googleapis.com/v1beta/models/" +
+              encodeURIComponent(model) +
+              ":generateContent?key=" +
+              encodeURIComponent(apiKey),
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(bodyObj)
+            }
+          );
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const msg = data?.error?.message || ("HTTP " + resp.status);
+            lastErr = model + ": " + msg;
+            if (resp.status === 400 && /API key/i.test(msg)) {
+              throw new Error(msg);
+            }
+            if (resp.status === 403) {
+              throw new Error(msg);
+            }
+            continue;
+          }
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const text = parts.map((p) => p.text || "").join("").trim();
+          if (text) {
+            return { text, model };
+          }
+          lastErr = model + ": Empty response (" + (data?.candidates?.[0]?.finishReason || "unknown") + ")";
+        } catch (err) {
+          if (/API key|permission|denied/i.test(err.message || "")) {
+            throw err;
+          }
+          lastErr = err.message || lastErr;
+        }
+      }
+      throw new Error(lastErr);
     }
 
     function reconstructLinesFromItems(items) {
@@ -645,21 +721,12 @@
       const mimeType = file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/jpeg");
       const prompt =
         "Extract lab report data as strict JSON only with keys: patientName (string), reportDate (YYYY-MM-DD), labName (string), tests (array of {name, value, unit} for current report values only, ignoring Previous columns).";
-      const resp = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
-            generationConfig: { responseMimeType: "application/json" }
-          })
-        }
-      );
-      if (!resp.ok) return null;
-      const json = await resp.json();
-      const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      const parsed = JSON.parse(raw);
+      const { text } = await callGeminiGenerate(apiKey, {
+        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }] }],
+        generationConfig: { responseMimeType: "application/json" }
+      });
+      const cleanJson = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const parsed = JSON.parse(cleanJson);
       return {
         patient: normalizePatientName(parsed.patientName || "Unknown Patient"),
         date: parsed.reportDate || new Date().toISOString().slice(0, 10),
@@ -981,21 +1048,16 @@
         "\nMedicines JSON: " + JSON.stringify(pMeds);
 
       try {
-        const resp = await fetch(
-          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-          }
-        );
-        const data = await resp.json();
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "AI response nahi mila. API key check karein.";
+        const { text, model } = await callGeminiGenerate(apiKey, {
+          contents: [{ parts: [{ text: prompt }] }]
+        });
         outEl.style.display = "block";
-        outEl.textContent = reply;
-        showStatus(statusEl, "AI review complete.");
-      } catch {
-        showStatus(statusEl, "Network ya API key error. Dobara try karein.");
+        outEl.textContent = text;
+        showStatus(statusEl, "AI review complete (" + model + ").");
+      } catch (err) {
+        outEl.style.display = "block";
+        outEl.textContent = "API Error: " + (err.message || "Unknown error");
+        showStatus(statusEl, "API call fail hui — upar exact error message dekhein.");
       }
     }
 
