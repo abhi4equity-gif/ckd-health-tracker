@@ -70,7 +70,7 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .test-row {
       display: grid;
-      grid-template-columns: 1.5fr 0.9fr 0.8fr auto;
+      grid-template-columns: 1.55fr 0.85fr 0.85fr auto;
       gap: 6px;
       align-items: center;
       margin-bottom: 8px;
@@ -174,14 +174,14 @@
 <body>
   <header>
     <h1>CKD Health Tracker</h1>
-    <p>Auto-Scan (Photo + PDF), Dynamic Tests &amp; Medicines</p>
+    <p>Full Lab PDF/Photo Auto-Parser (v3), Dynamic Tests &amp; Medicines</p>
   </header>
 
   <main>
     <!-- TAB 1: ADD / AUTO-SCAN REPORT -->
     <section id="tab-add" class="tab-panel active">
       <div class="card">
-        <h2>1. Report Photo / PDF Upload (Auto-Read)</h2>
+        <h2>1. Report Photo / PDF Upload (All Tests Auto-Fill)</h2>
         <div class="grid-2">
           <div>
             <label for="reportDate">Report Date</label>
@@ -193,17 +193,18 @@
           </div>
         </div>
         <div style="margin-top:10px;">
-          <label for="reportFile">Upload Report Photo (JPG/PNG) or PDF</label>
+          <label for="reportFile">Upload Report Photo (JPG/PNG) or Multi-Page PDF</label>
           <input type="file" id="reportFile" accept="image/*,application/pdf" />
-          <p class="muted" style="margin:4px 0 0;">Photo ya PDF select karte hi data apne-aap read hokar neeche fill ho jayega (digital aur scanned dono PDF support hain).</p>
+          <p class="muted" style="margin:4px 0 0;">PDF ya photo select karte hi saare pages ke test rows (CBC, HbA1c, KFT, Urine PCR, aur koi bhi naya test) apne-aap fill ho jayenge.</p>
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-accent btn-sm" id="scanOcrBtn">Re-Scan File</button>
+          <button type="button" class="btn btn-outline btn-sm" id="loadPrevHistoryBtn">Load Nov/Sep 2026 History (3 Reports)</button>
         </div>
         <div id="ocrStatus" class="status"></div>
         <details id="ocrRawWrap" style="margin-top:8px; display:none;">
           <summary class="muted" style="cursor:pointer;">Read kiya hua raw text dekhein</summary>
-          <textarea id="ocrRawText" readonly style="margin-top:6px; min-height:90px; font-size:12px;"></textarea>
+          <textarea id="ocrRawText" readonly style="margin-top:6px; min-height:110px; font-size:12px;"></textarea>
         </details>
       </div>
 
@@ -212,14 +213,14 @@
         <div style="margin-bottom:8px;">
           <span class="muted">Quick add:</span><br />
           <span class="pill" data-name="Serum Creatinine" data-unit="mg/dL">+ Creatinine</span>
-          <span class="pill" data-name="eGFR" data-unit="mL/min/1.73m²">+ eGFR</span>
+          <span class="pill" data-name="GFR Estimated" data-unit="mL/min/1.73m2">+ eGFR</span>
+          <span class="pill" data-name="Protein Creatinine Ratio (Urine)" data-unit="ratio">+ Urine PCR</span>
           <span class="pill" data-name="24h Urine Protein" data-unit="g/day">+ 24h Urine Protein</span>
           <span class="pill" data-name="uACR" data-unit="mg/g">+ uACR</span>
-          <span class="pill" data-name="uPCR" data-unit="mg/g">+ uPCR</span>
           <span class="pill" data-name="Potassium" data-unit="mEq/L">+ Potassium</span>
           <span class="pill" data-name="Sodium" data-unit="mEq/L">+ Sodium</span>
           <span class="pill" data-name="Phosphorus" data-unit="mg/dL">+ Phosphorus</span>
-          <span class="pill" data-name="Blood Urea" data-unit="mg/dL">+ Urea</span>
+          <span class="pill" data-name="Urea" data-unit="mg/dL">+ Urea</span>
           <span class="pill" data-name="Uric Acid" data-unit="mg/dL">+ Uric Acid</span>
           <span class="pill" data-name="Hemoglobin" data-unit="g/dL">+ Hb</span>
           <span class="pill" data-name="HbA1c" data-unit="%">+ HbA1c</span>
@@ -230,6 +231,7 @@
 
         <div class="btn-row">
           <button type="button" class="btn btn-outline btn-sm" id="addCustomRowBtn">+ Add Custom Test</button>
+          <button type="button" class="btn btn-outline btn-sm" id="clearRowsBtn">Clear Empty/All Rows</button>
         </div>
 
         <div style="margin-top:10px;">
@@ -422,103 +424,178 @@
       container.appendChild(row);
     }
 
-    const OCR_PATTERNS = [
-      { name: "Serum Creatinine", unit: "mg/dL", regex: /(?:serum\s*)?creatinine[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "eGFR", unit: "mL/min/1.73m²", regex: /e?gfr[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "24h Urine Protein", unit: "g/day", regex: /(?:24\s*h(?:our|r)?\s*)?urine\s*protein[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "uACR", unit: "mg/g", regex: /(?:u?acr|albumin\s*\/?\s*creatinine\s*ratio)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "uPCR", unit: "mg/g", regex: /(?:u?pcr|protein\s*\/?\s*creatinine\s*ratio)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Potassium", unit: "mEq/L", regex: /potassium[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Sodium", unit: "mEq/L", regex: /sodium[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Chloride", unit: "mEq/L", regex: /chloride[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Bicarbonate", unit: "mEq/L", regex: /(?:bicarbonate|hco3)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Phosphorus", unit: "mg/dL", regex: /phosphor(?:us|ous)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Calcium", unit: "mg/dL", regex: /calcium[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Blood Urea", unit: "mg/dL", regex: /(?:blood\s*)?urea(?!\s*nitrogen)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "BUN", unit: "mg/dL", regex: /\bbun\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Uric Acid", unit: "mg/dL", regex: /uric\s*acid[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Albumin", unit: "g/dL", regex: /(?:serum\s*)?albumin(?!\s*\/?\s*creatinine)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Total Protein", unit: "g/dL", regex: /total\s*protein[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Hemoglobin", unit: "g/dL", regex: /(?:ha?emoglobin|\bhb\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "HbA1c", unit: "%", regex: /hba1c[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Fasting Glucose", unit: "mg/dL", regex: /(?:fasting\s*(?:blood\s*)?(?:glucose|sugar)|\bfbs\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "Vitamin D", unit: "ng/mL", regex: /vitamin\s*d[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "PTH", unit: "pg/mL", regex: /(?:intact\s*)?\bpth\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
-      { name: "TSH", unit: "uIU/mL", regex: /\btsh\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i }
-    ];
-
     const MONTHS = {
       jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
       jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12"
     };
 
+    const LAL_CATALOG = [
+      { label: "Hemoglobin", unit: "g/dL", section: "any", re: /Hemoglobin\s*\(Photometry\)/i },
+      { label: "Packed Cell Volume (PCV)", unit: "%", section: "any", re: /Packed\s+Cell\s+Volume\s*\(PCV\)/i },
+      { label: "RBC Count", unit: "mill/mm3", section: "any", re: /RBC\s+Count\s*\(/i },
+      { label: "MCV", unit: "fL", section: "any", re: /\bMCV\s*\(Derived/i },
+      { label: "MCH", unit: "pg", section: "any", re: /\bMCH\s*\(Calculated/i },
+      { label: "MCHC", unit: "g/dL", section: "any", re: /\bMCHC\s*\(Calculated/i },
+      { label: "RDW-CV", unit: "%", section: "any", re: /RDW-CV\)?/i },
+      { label: "Total Leukocyte Count (TLC)", unit: "thou/mm3", section: "any", re: /Total\s+Leukocyte\s+Count\s*\(TLC\)/i },
+      { label: "Segmented Neutrophils", unit: "%", section: "any", re: /Segmented\s+Neutrophils/i },
+      { label: "Lymphocytes (%)", unit: "%", section: "any", re: /Lymphocytes\s*\(Optical\/Impedance\)/i },
+      { label: "Monocytes (%)", unit: "%", section: "any", re: /Monocytes\s*\(Optical\/Impedance\)/i },
+      { label: "Eosinophils (%)", unit: "%", section: "any", re: /Eosinophils\s*\(Optical\/Impedance\)/i },
+      { label: "Basophils (%)", unit: "%", section: "any", re: /Basophils\s*\(Optical\/Impedance\)/i },
+      { label: "Absolute Neutrophils", unit: "thou/mm3", section: "any", re: /Neutrophils\s*\(Calculated\)/i },
+      { label: "Absolute Lymphocytes", unit: "thou/mm3", section: "any", re: /Lymphocytes\s*\(Calculated\)/i },
+      { label: "Absolute Monocytes", unit: "thou/mm3", section: "any", re: /Monocytes\s*\(Calculated\)/i },
+      { label: "Absolute Eosinophils", unit: "thou/mm3", section: "any", re: /Eosinophils\s*\(Calculated\)/i },
+      { label: "Absolute Basophils", unit: "thou/mm3", section: "any", re: /Basophils\s*\(Calculated\)/i },
+      { label: "Platelet Count", unit: "thou/mm3", section: "any", re: /Platelet\s+Count\s*\(Optical\/Impedance\)/i },
+      { label: "Mean Platelet Volume (MPV)", unit: "fL", section: "any", re: /Mean\s+Platelet\s+Volume/i },
+      { label: "HbA1c", unit: "%", section: "any", re: /\bHbA[1l]c\s+(?=\d)/i },
+      { label: "Estimated Average Glucose (eAG)", unit: "mg/dL", section: "any", re: /Estimated\s+average\s+glucose\s*\(eAG\)/i },
+      { label: "Serum Creatinine", unit: "mg/dL", section: "kft", re: /Creatinine\s*\(COMPENSATED\s+JAFFE/i },
+      { label: "GFR Estimated", unit: "mL/min/1.73m2", section: "kft", re: /GFR\s+Estimated\s*\(/i },
+      { label: "GFR Category", unit: "", section: "kft", isText: true, re: /GFR\s+Category\s*\([^)]*\)\s*(G[1-5][ab]?)/i },
+      { label: "Urea", unit: "mg/dL", section: "kft", re: /\bUrea\s*\(Urease\s+UV\)/i },
+      { label: "Urea Nitrogen Blood (BUN)", unit: "mg/dL", section: "kft", re: /Urea\s+Nitrogen\s+Blood\s*\(/i },
+      { label: "BUN/Creatinine Ratio", unit: "ratio", section: "kft", re: /BUN\/Creatinine\s+Ratio/i },
+      { label: "Uric Acid", unit: "mg/dL", section: "kft", re: /Uric\s+Acid\s*\(/i },
+      { label: "Total Protein (Serum)", unit: "g/dL", section: "kft", re: /Total\s+Protein\s*\(Biuret\)/i },
+      { label: "Albumin (Serum)", unit: "g/dL", section: "kft", re: /Albumin\s*\(Biuret\)/i },
+      { label: "Globulin", unit: "g/dL", section: "kft", re: /Globulin\s*\(Calculated\)/i },
+      { label: "A : G Ratio", unit: "ratio", section: "kft", re: /A\s*:\s*G\s+Ratio/i },
+      { label: "Calcium Total", unit: "mg/dL", section: "kft", re: /Calcium\s+Total/i },
+      { label: "Phosphorus", unit: "mg/dL", section: "kft", re: /Phosphorus\s*\(/i },
+      { label: "Sodium", unit: "mEq/L", section: "kft", re: /Sodium\s*\(/i },
+      { label: "Potassium", unit: "mEq/L", section: "kft", re: /Potassium\s*\(/i },
+      { label: "Chloride", unit: "mEq/L", section: "kft", re: /Chloride\s*\(/i },
+      { label: "Urine Protein Total", unit: "mg/dL", section: "urine", re: /Protein\s+Total\s+(?=\d)/i },
+      { label: "Urine Creatinine", unit: "mg/dL", section: "urine", re: /\bCreatinine\s+(?=\d)/i },
+      { label: "Protein Creatinine Ratio (Urine)", unit: "ratio", section: "urine", re: /Protein\s+Creatinine\s+Ratio\s+(?=\d)/i }
+    ];
+
     function parseAndFillFromText(text) {
       document.getElementById("ocrRawWrap").style.display = "block";
       document.getElementById("ocrRawText").value = text;
 
+      if (/dr\.?\s*lal\s*path\s*labs/i.test(text)) {
+        document.getElementById("labName").value = "Dr Lal PathLabs";
+      }
+
+      const repDate = text.match(/Reported\s*:?\s*(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})/i);
+      const colDate = text.match(/Collected\s*:?\s*(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})/i);
       const isoMatch = text.match(/\b(20\d{2})[-\/.](0?[1-9]|1[0-2])[-\/.](0?[1-9]|[12]\d|3[01])\b/);
-      const dmyMatch = text.match(/\b(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})\b/);
+      const dmyMatch = repDate || colDate || text.match(/\b(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})\b/);
       const monMatch = text.match(/\b(0?[1-9]|[12]\d|3[01])[-\s]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\s,]+(20\d{2})\b/i);
-      if (isoMatch) {
-        document.getElementById("reportDate").value =
-          isoMatch[1] + "-" + isoMatch[2].padStart(2, "0") + "-" + isoMatch[3].padStart(2, "0");
-      } else if (dmyMatch) {
+
+      if (dmyMatch) {
         document.getElementById("reportDate").value =
           dmyMatch[3] + "-" + dmyMatch[2].padStart(2, "0") + "-" + dmyMatch[1].padStart(2, "0");
+      } else if (isoMatch) {
+        document.getElementById("reportDate").value =
+          isoMatch[1] + "-" + isoMatch[2].padStart(2, "0") + "-" + isoMatch[3].padStart(2, "0");
       } else if (monMatch) {
         const mm = MONTHS[monMatch[2].slice(0, 3).toLowerCase()];
         document.getElementById("reportDate").value =
           monMatch[3] + "-" + mm + "-" + monMatch[1].padStart(2, "0");
       }
 
-      const matchedNames = new Set();
+      document.getElementById("testRows").innerHTML = "";
       let matched = 0;
-      for (const item of OCR_PATTERNS) {
-        const m = text.match(item.regex);
+
+      const urineIdx = text.search(/PROTEIN\s*-\s*CREATININE\s+RATIO,\s*URINE/i);
+      const mainText = urineIdx >= 0 ? text.slice(0, urineIdx) : text;
+      const urineText = urineIdx >= 0 ? text.slice(urineIdx) : "";
+
+      for (const item of LAL_CATALOG) {
+        const scope = item.section === "urine" ? urineText : mainText;
+        if (!scope) continue;
+        if (item.isText) {
+          const tm = scope.match(item.re);
+          if (tm && tm[1]) {
+            addTestRow(item.label, tm[1].trim(), item.unit);
+            matched++;
+          }
+          continue;
+        }
+        const combined = new RegExp(item.re.source + "[^\\d\\n]{0,45}(\\d+(?:\\.\\d+)?)", "i");
+        const m = scope.match(combined);
         if (m && m[1]) {
-          addTestRow(item.name, m[1], item.unit);
-          matchedNames.add(item.name.toLowerCase());
+          addTestRow(item.label, m[1], item.unit);
           matched++;
         }
       }
 
-      const genericLineRegex = /^([A-Za-z][A-Za-z0-9\s\/\(\)\-]{2,34}?)\s{1,}(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/day|mg\/g|mEq\/L|mmol\/L|ng\/mL|pg\/mL|uIU\/mL|mIU\/L|%|U\/L)/i;
       const lines = text.split(/\r?\n/);
+      const genericLineRegex = /^([A-Za-z][A-Za-z0-9\s\/\(\)\-:]{2,42}?)\s+(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/day|mg\/g|mEq\/L|mmol\/L|ng\/mL|pg\/mL|uIU\/mL|mIU\/L|thou\/mm3|mill\/mm3|fL|pg|%|U\/L)\b/i;
+      const existingNames = () =>
+        Array.from(document.querySelectorAll("#testRows .t-name")).map((el) => el.value.trim().toLowerCase());
+
       for (const line of lines) {
         const gm = line.trim().match(genericLineRegex);
         if (gm) {
-          const cleanName = gm[1].trim();
+          const cleanName = gm[1].replace(/\s*\([^)]*\)\s*$/, "").trim();
           const lower = cleanName.toLowerCase();
-          const alreadyHas = Array.from(matchedNames).some((n) => n.includes(lower) || lower.includes(n));
-          if (!alreadyHas && !/^(ref|normal|range|page|age|sex|id|date)/i.test(cleanName)) {
+          if (/^(ref|normal|range|page|age|sex|id|date|tel|fax|cin|web|regd|processed|collected|reported)/i.test(cleanName)) {
+            continue;
+          }
+          const already = existingNames().some((n) => n === lower || n.includes(lower) || lower.includes(n));
+          if (!already) {
             addTestRow(cleanName, gm[2], gm[3]);
-            matchedNames.add(lower);
             matched++;
           }
         }
       }
 
+      if (matched === 0) {
+        addTestRow("Serum Creatinine", "", "mg/dL");
+        addTestRow("GFR Estimated", "", "mL/min/1.73m2");
+        addTestRow("Protein Creatinine Ratio (Urine)", "", "ratio");
+      }
       return matched;
+    }
+
+    function reconstructLinesFromItems(items) {
+      const rows = [];
+      for (const it of items) {
+        const str = (it.str || "").trim();
+        if (!str) continue;
+        const y = it.transform ? it.transform[5] : 0;
+        const x = it.transform ? it.transform[4] : 0;
+        let bucket = rows.find((r) => Math.abs(r.y - y) <= 3.2);
+        if (!bucket) {
+          bucket = { y, cells: [] };
+          rows.push(bucket);
+        }
+        bucket.cells.push({ x, str });
+      }
+      rows.sort((a, b) => b.y - a.y);
+      return rows
+        .map((r) =>
+          r.cells
+            .sort((a, b) => a.x - b.x)
+            .map((c) => c.str)
+            .join("  ")
+        )
+        .join("\n");
     }
 
     async function extractTextFromPdf(file, statusEl) {
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       let combinedText = "";
-      const maxPages = Math.min(pdf.numPages, 5);
+      const totalPages = pdf.numPages;
 
-      for (let i = 1; i <= maxPages; i++) {
-        showStatus(statusEl, "PDF page " + i + "/" + maxPages + " read ho raha hai...");
+      for (let i = 1; i <= totalPages; i++) {
+        showStatus(statusEl, "PDF page " + i + "/" + totalPages + " read ho raha hai...");
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
-        const pageStr = content.items.map((it) => it.str).join(" ");
-        combinedText += pageStr + "\n";
+        combinedText += reconstructLinesFromItems(content.items) + "\n";
       }
 
-      if (combinedText.trim().length < 40) {
+      if (combinedText.trim().length < 60) {
         combinedText = "";
-        for (let i = 1; i <= maxPages; i++) {
-          showStatus(statusEl, "Scanned PDF page " + i + "/" + maxPages + " OCR ho raha hai...");
+        for (let i = 1; i <= totalPages; i++) {
+          showStatus(statusEl, "Scanned PDF page " + i + "/" + totalPages + " OCR ho raha hai...");
           const page = await pdf.getPage(i);
           const viewport = page.getViewport({ scale: 2.0 });
           const canvas = document.createElement("canvas");
@@ -545,7 +622,7 @@
         if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
           extracted = await extractTextFromPdf(file, statusEl);
         } else if (file.type.startsWith("image/")) {
-          showStatus(statusEl, "Photo scan ho rahi hai... (pehli baar 10-20 sec lag sakte hain)");
+          showStatus(statusEl, "Photo scan ho rahi hai... (10-20 sec lag sakte hain)");
           const result = await Tesseract.recognize(file, "eng", {
             logger: (m) => {
               if (m.status === "recognizing text") {
@@ -563,12 +640,173 @@
         showStatus(
           statusEl,
           matched > 0
-            ? matched + " test values apne-aap fill ho gayi. Save karne se pehle numbers aur decimal zaroor check karein."
-            : "File read hui, par standard test rows match nahi hui. Raw text dekhkar manual edit karein."
+            ? matched + " test values apne-aap fill ho gayi! Save karne se pehle numbers check karke Save Report Record dabayein."
+            : "File read hui, par rows match nahi hui. Raw text dekhkar manual edit karein."
         );
       } catch (err) {
-        showStatus(statusEl, "Auto-read fail hua. Internet check karein ya neeche manual entry karein.");
+        showStatus(statusEl, "Auto-read fail hua. Internet check karein ya manual entry karein.");
       }
+    }
+
+    async function loadLalHistoryPreset() {
+      const statusEl = document.getElementById("ocrStatus");
+      const presetReports = [
+        {
+          id: "lal_540511199_20261128",
+          date: "2026-11-28",
+          lab: "Dr Lal PathLabs",
+          notes: "Lab No. 540511199 (Collected 27-11-2026)",
+          attachment: null,
+          tests: [
+            { name: "Hemoglobin", value: "13.38", unit: "g/dL" },
+            { name: "Packed Cell Volume (PCV)", value: "41.00", unit: "%" },
+            { name: "RBC Count", value: "4.72", unit: "mill/mm3" },
+            { name: "MCV", value: "86.90", unit: "fL" },
+            { name: "MCH", value: "28.30", unit: "pg" },
+            { name: "MCHC", value: "32.60", unit: "g/dL" },
+            { name: "RDW-CV", value: "14.00", unit: "%" },
+            { name: "Total Leukocyte Count (TLC)", value: "6.00", unit: "thou/mm3" },
+            { name: "Segmented Neutrophils", value: "44.78", unit: "%" },
+            { name: "Lymphocytes (%)", value: "44.30", unit: "%" },
+            { name: "Monocytes (%)", value: "7.63", unit: "%" },
+            { name: "Eosinophils (%)", value: "3.15", unit: "%" },
+            { name: "Basophils (%)", value: "0.14", unit: "%" },
+            { name: "Absolute Neutrophils", value: "2.69", unit: "thou/mm3" },
+            { name: "Absolute Lymphocytes", value: "2.66", unit: "thou/mm3" },
+            { name: "Absolute Monocytes", value: "0.46", unit: "thou/mm3" },
+            { name: "Absolute Eosinophils", value: "0.19", unit: "thou/mm3" },
+            { name: "Absolute Basophils", value: "0.01", unit: "thou/mm3" },
+            { name: "Platelet Count", value: "136", unit: "thou/mm3" },
+            { name: "Mean Platelet Volume (MPV)", value: "11.0", unit: "fL" },
+            { name: "HbA1c", value: "6.0", unit: "%" },
+            { name: "Estimated Average Glucose (eAG)", value: "126", unit: "mg/dL" },
+            { name: "Serum Creatinine", value: "2.05", unit: "mg/dL" },
+            { name: "GFR Estimated", value: "41", unit: "mL/min/1.73m2" },
+            { name: "GFR Category", value: "G3b", unit: "" },
+            { name: "Urea", value: "58.20", unit: "mg/dL" },
+            { name: "Urea Nitrogen Blood (BUN)", value: "27.18", unit: "mg/dL" },
+            { name: "BUN/Creatinine Ratio", value: "13", unit: "ratio" },
+            { name: "Uric Acid", value: "6.14", unit: "mg/dL" },
+            { name: "Total Protein (Serum)", value: "7.73", unit: "g/dL" },
+            { name: "Albumin (Serum)", value: "4.24", unit: "g/dL" },
+            { name: "Globulin", value: "3.49", unit: "g/dL" },
+            { name: "A : G Ratio", value: "1.21", unit: "ratio" },
+            { name: "Calcium Total", value: "9.13", unit: "mg/dL" },
+            { name: "Phosphorus", value: "4.67", unit: "mg/dL" },
+            { name: "Sodium", value: "139.70", unit: "mEq/L" },
+            { name: "Potassium", value: "4.64", unit: "mEq/L" },
+            { name: "Chloride", value: "106.87", unit: "mEq/L" },
+            { name: "Urine Protein Total", value: "21.02", unit: "mg/dL" },
+            { name: "Urine Creatinine", value: "60.21", unit: "mg/dL" },
+            { name: "Protein Creatinine Ratio (Urine)", value: "0.35", unit: "ratio" }
+          ]
+        },
+        {
+          id: "lal_prev1_20260925",
+          date: "2026-09-25",
+          lab: "Dr Lal PathLabs",
+          notes: "Previous 1 from comparative report",
+          attachment: null,
+          tests: [
+            { name: "Hemoglobin", value: "12.60", unit: "g/dL" },
+            { name: "Packed Cell Volume (PCV)", value: "38.80", unit: "%" },
+            { name: "RBC Count", value: "4.18", unit: "mill/mm3" },
+            { name: "MCV", value: "92.80", unit: "fL" },
+            { name: "MCH", value: "30.10", unit: "pg" },
+            { name: "MCHC", value: "32.50", unit: "g/dL" },
+            { name: "RDW-CV", value: "12.80", unit: "%" },
+            { name: "Total Leukocyte Count (TLC)", value: "5.40", unit: "thou/mm3" },
+            { name: "Segmented Neutrophils", value: "45.70", unit: "%" },
+            { name: "Lymphocytes (%)", value: "44.30", unit: "%" },
+            { name: "Monocytes (%)", value: "5.60", unit: "%" },
+            { name: "Eosinophils (%)", value: "3.50", unit: "%" },
+            { name: "Basophils (%)", value: "0.90", unit: "%" },
+            { name: "Absolute Neutrophils", value: "2.47", unit: "thou/mm3" },
+            { name: "Absolute Lymphocytes", value: "2.39", unit: "thou/mm3" },
+            { name: "Absolute Monocytes", value: "0.30", unit: "thou/mm3" },
+            { name: "Absolute Eosinophils", value: "0.19", unit: "thou/mm3" },
+            { name: "Absolute Basophils", value: "0.05", unit: "thou/mm3" },
+            { name: "Platelet Count", value: "166", unit: "thou/mm3" },
+            { name: "Mean Platelet Volume (MPV)", value: "12.8", unit: "fL" },
+            { name: "HbA1c", value: "5.6", unit: "%" },
+            { name: "Estimated Average Glucose (eAG)", value: "114", unit: "mg/dL" },
+            { name: "Serum Creatinine", value: "2.05", unit: "mg/dL" },
+            { name: "GFR Estimated", value: "41", unit: "mL/min/1.73m2" },
+            { name: "GFR Category", value: "G3b", unit: "" },
+            { name: "Urea", value: "62.60", unit: "mg/dL" },
+            { name: "Urea Nitrogen Blood (BUN)", value: "29.23", unit: "mg/dL" },
+            { name: "BUN/Creatinine Ratio", value: "14", unit: "ratio" },
+            { name: "Uric Acid", value: "6.30", unit: "mg/dL" },
+            { name: "Total Protein (Serum)", value: "7.35", unit: "g/dL" },
+            { name: "Albumin (Serum)", value: "4.25", unit: "g/dL" },
+            { name: "Globulin", value: "3.10", unit: "g/dL" },
+            { name: "A : G Ratio", value: "1.37", unit: "ratio" },
+            { name: "Calcium Total", value: "8.97", unit: "mg/dL" },
+            { name: "Phosphorus", value: "4.78", unit: "mg/dL" },
+            { name: "Sodium", value: "139.30", unit: "mEq/L" },
+            { name: "Potassium", value: "4.46", unit: "mEq/L" },
+            { name: "Chloride", value: "107.29", unit: "mEq/L" },
+            { name: "Urine Protein Total", value: "11.47", unit: "mg/dL" },
+            { name: "Urine Creatinine", value: "32.57", unit: "mg/dL" },
+            { name: "Protein Creatinine Ratio (Urine)", value: "0.35", unit: "ratio" }
+          ]
+        },
+        {
+          id: "lal_prev2_20260907",
+          date: "2026-09-07",
+          lab: "Dr Lal PathLabs",
+          notes: "Previous 2 from comparative report",
+          attachment: null,
+          tests: [
+            { name: "Hemoglobin", value: "13.10", unit: "g/dL" },
+            { name: "Packed Cell Volume (PCV)", value: "40.40", unit: "%" },
+            { name: "RBC Count", value: "4.30", unit: "mill/mm3" },
+            { name: "MCV", value: "94.00", unit: "fL" },
+            { name: "MCH", value: "30.50", unit: "pg" },
+            { name: "MCHC", value: "32.40", unit: "g/dL" },
+            { name: "RDW-CV", value: "13.10", unit: "%" },
+            { name: "Total Leukocyte Count (TLC)", value: "6.50", unit: "thou/mm3" },
+            { name: "Segmented Neutrophils", value: "51.20", unit: "%" },
+            { name: "Lymphocytes (%)", value: "42.80", unit: "%" },
+            { name: "Monocytes (%)", value: "3.20", unit: "%" },
+            { name: "Eosinophils (%)", value: "2.30", unit: "%" },
+            { name: "Basophils (%)", value: "0.50", unit: "%" },
+            { name: "Absolute Neutrophils", value: "3.33", unit: "thou/mm3" },
+            { name: "Absolute Lymphocytes", value: "2.78", unit: "thou/mm3" },
+            { name: "Absolute Monocytes", value: "0.21", unit: "thou/mm3" },
+            { name: "Absolute Eosinophils", value: "0.15", unit: "thou/mm3" },
+            { name: "Absolute Basophils", value: "0.03", unit: "thou/mm3" },
+            { name: "Platelet Count", value: "190", unit: "thou/mm3" },
+            { name: "Mean Platelet Volume (MPV)", value: "12.2", unit: "fL" },
+            { name: "HbA1c", value: "5.8", unit: "%" },
+            { name: "Estimated Average Glucose (eAG)", value: "120", unit: "mg/dL" },
+            { name: "Serum Creatinine", value: "1.96", unit: "mg/dL" },
+            { name: "GFR Estimated", value: "44", unit: "mL/min/1.73m2" },
+            { name: "GFR Category", value: "G3b", unit: "" },
+            { name: "Urea", value: "46.30", unit: "mg/dL" },
+            { name: "Urea Nitrogen Blood (BUN)", value: "21.62", unit: "mg/dL" },
+            { name: "BUN/Creatinine Ratio", value: "11", unit: "ratio" },
+            { name: "Uric Acid", value: "5.84", unit: "mg/dL" },
+            { name: "Total Protein (Serum)", value: "7.53", unit: "g/dL" },
+            { name: "Albumin (Serum)", value: "4.33", unit: "g/dL" },
+            { name: "Globulin", value: "3.20", unit: "g/dL" },
+            { name: "A : G Ratio", value: "1.35", unit: "ratio" },
+            { name: "Calcium Total", value: "9.30", unit: "mg/dL" },
+            { name: "Phosphorus", value: "4.41", unit: "mg/dL" },
+            { name: "Sodium", value: "139.90", unit: "mEq/L" },
+            { name: "Potassium", value: "4.38", unit: "mEq/L" },
+            { name: "Chloride", value: "102.45", unit: "mEq/L" },
+            { name: "Urine Protein Total", value: "47.00", unit: "mg/dL" },
+            { name: "Urine Creatinine", value: "97.00", unit: "mg/dL" },
+            { name: "Protein Creatinine Ratio (Urine)", value: "0.48", unit: "ratio" }
+          ]
+        }
+      ];
+      for (const rep of presetReports) {
+        await dbPut("reports", rep);
+      }
+      showStatus(statusEl, "07-Sep-2026, 25-Sep-2026, aur 28-Nov-2026 ke sabhi 41 test values Trends tab mein save ho gaye.");
+      await renderReportsAndTrends();
     }
 
     function fileToDataUrl(file) {
@@ -622,14 +860,9 @@
       };
       await dbPut("reports", record);
 
-      document.getElementById("labName").value = "";
       document.getElementById("reportNotes").value = "";
       document.getElementById("reportFile").value = "";
-      document.getElementById("testRows").innerHTML = "";
-      addTestRow("Serum Creatinine", "", "mg/dL");
-      addTestRow("eGFR", "", "mL/min/1.73m²");
-      addTestRow("24h Urine Protein", "", "g/day");
-      showStatus(statusEl, "Report record save ho gaya.");
+      showStatus(statusEl, tests.length + " test values ke saath report record save ho gaya.");
       await renderReportsAndTrends();
     }
 
@@ -652,7 +885,11 @@
       selectEl.innerHTML = metrics
         .map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + "</option>")
         .join("");
-      if (prevMetric && metrics.includes(prevMetric)) selectEl.value = prevMetric;
+      if (prevMetric && metrics.includes(prevMetric)) {
+        selectEl.value = prevMetric;
+      } else if (metrics.includes("Serum Creatinine")) {
+        selectEl.value = "Serum Creatinine";
+      }
 
       drawTrendChart(reports, selectEl.value);
 
@@ -829,15 +1066,20 @@
       db = await openDB();
       document.getElementById("reportDate").value = new Date().toISOString().slice(0, 10);
       addTestRow("Serum Creatinine", "", "mg/dL");
-      addTestRow("eGFR", "", "mL/min/1.73m²");
-      addTestRow("24h Urine Protein", "", "g/day");
+      addTestRow("GFR Estimated", "", "mL/min/1.73m2");
+      addTestRow("Protein Creatinine Ratio (Urine)", "", "ratio");
 
       document.querySelectorAll(".pill").forEach((pill) => {
         pill.addEventListener("click", () => addTestRow(pill.dataset.name, "", pill.dataset.unit));
       });
       document.getElementById("addCustomRowBtn").addEventListener("click", () => addTestRow("", "", ""));
+      document.getElementById("clearRowsBtn").addEventListener("click", () => {
+        document.getElementById("testRows").innerHTML = "";
+        addTestRow("", "", "");
+      });
       document.getElementById("reportFile").addEventListener("change", runAutoRead);
       document.getElementById("scanOcrBtn").addEventListener("click", runAutoRead);
+      document.getElementById("loadPrevHistoryBtn").addEventListener("click", loadLalHistoryPreset);
       document.getElementById("saveReportBtn").addEventListener("click", saveReport);
       document.getElementById("saveMedBtn").addEventListener("click", saveMedicine);
       document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
