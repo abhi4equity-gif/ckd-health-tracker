@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multi-Patient Health Tracker (v5)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f62fe" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Health Tracker" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="https://placehold.co/192x192/0f62fe/ffffff.png?text=HT" />
+  <link rel="apple-touch-icon" href="https://placehold.co/192x192/0f62fe/ffffff.png?text=HT" />
+  <title>Multi-Patient Health Tracker (v6)</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -191,12 +199,16 @@
 </head>
 <body>
   <header>
-    <h1>Multi-Patient Health Tracker (v5)</h1>
-    <p>Auto Patient Detection, Tabular Comparison &amp; AI Review</p>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <div>
+        <h1>Multi-Patient Health Tracker (v6)</h1>
+        <p>Installable Full-Screen PWA, Auto Scan &amp; AI Review</p>
+      </div>
+      <button type="button" class="btn btn-accent btn-sm no-print" id="installPwaBtn" style="display:none;">Install App</button>
+    </div>
   </header>
 
   <main>
-    <!-- TAB 1: UPLOAD & AUTO-ADD BY PATIENT -->
     <section id="tab-upload" class="tab-panel active">
       <div class="card">
         <h2>1. Koi Bhi Report PDF / Photo Upload Karein</h2>
@@ -251,7 +263,6 @@
       </div>
     </section>
 
-    <!-- TAB 2: TABULAR COMPARISON & TRENDS -->
     <section id="tab-compare" class="tab-panel">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -286,7 +297,6 @@
       </div>
     </section>
 
-    <!-- TAB 3: PATIENT MEDICINES -->
     <section id="tab-meds" class="tab-panel">
       <div class="card no-print">
         <h2>Patient Medicine Add Karein</h2>
@@ -332,7 +342,6 @@
       </div>
     </section>
 
-    <!-- TAB 4: AI COMMENTS ON REPORTS & MEDICINES -->
     <section id="tab-ai" class="tab-panel">
       <div class="card">
         <h2>Reports &amp; Medicines par Detailed AI Comments</h2>
@@ -362,7 +371,6 @@
       </div>
     </section>
 
-    <!-- TAB 5: BACKUP & GEMINI API KEY -->
     <section id="tab-backup" class="tab-panel">
       <div class="card">
         <h2>Gemini API Key (AI Scan + Detailed Review)</h2>
@@ -400,6 +408,29 @@
   </nav>
 
   <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    let deferredPrompt = null;
+    const installBtn = document.getElementById("installPwaBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installBtn) installBtn.style.display = "inline-flex";
+    });
+    if (installBtn) {
+      installBtn.addEventListener("click", async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        installBtn.style.display = "none";
+      });
+    }
+
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
