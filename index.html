@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CKD Health & Medicine Tracker</title>
+  <title>Multi-Patient Health Tracker (v4)</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -37,8 +37,8 @@
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
     }
     header h1 { margin: 0; font-size: 18px; }
-    header p { margin: 3px 0 0; font-size: 12px; opacity: 0.9; }
-    main { max-width: 780px; margin: 0 auto; padding: 12px; }
+    header p { margin: 3px 0 0; font-size: 12px; opacity: 0.92; }
+    main { max-width: 860px; margin: 0 auto; padding: 12px; }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
     .card {
@@ -66,8 +66,13 @@
       background: #fff;
       color: var(--text);
     }
-    textarea { min-height: 64px; resize: vertical; }
+    input[type="checkbox"] { width: auto; }
+    textarea { min-height: 68px; resize: vertical; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; }
+    @media (max-width: 600px) {
+      .grid-3 { grid-template-columns: 1fr; }
+    }
     .test-row {
       display: grid;
       grid-template-columns: 1.55fr 0.85fr 0.85fr auto;
@@ -108,17 +113,18 @@
       display: none;
     }
     .status.show { display: block; }
-    .pill {
-      display: inline-block;
-      background: #eef4ff;
-      color: #1849a9;
-      border: 1px solid #d1e0ff;
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 12px;
-      margin: 2px 4px 2px 0;
-      cursor: pointer;
+    .table-wrap { overflow-x: auto; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 7px 6px;
+      text-align: left;
+      white-space: nowrap;
     }
+    th { background: #f8fafc; color: var(--muted); font-weight: 600; position: sticky; top: 0; }
+    .delta-pos { color: #b42318; font-weight: 600; }
+    .delta-neg { color: #067647; font-weight: 600; }
+    .delta-zero { color: var(--muted); }
     .report-item {
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -131,15 +137,18 @@
       justify-content: space-between;
       align-items: flex-start;
       gap: 8px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td {
-      border-bottom: 1px solid var(--border);
-      padding: 6px 4px;
-      text-align: left;
+    .ai-box {
+      white-space: pre-wrap;
+      line-height: 1.55;
+      font-size: 14px;
+      background: #f8fbff;
+      border: 1px solid #d1e0ff;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
     }
-    th { color: var(--muted); font-weight: 600; }
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -148,141 +157,154 @@
       background: #fff;
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       z-index: 30;
     }
     .nav-btn {
       border: none;
       background: transparent;
-      padding: 10px 4px;
-      font-size: 12px;
+      padding: 10px 2px;
+      font-size: 11px;
       font-weight: 600;
       color: var(--muted);
       cursor: pointer;
     }
     .nav-btn.active { color: var(--primary); border-top: 2px solid var(--primary); }
     .muted { color: var(--muted); font-size: 12px; }
-    .chart-wrap { position: relative; height: 240px; width: 100%; }
+    .chart-wrap { position: relative; height: 220px; width: 100%; margin-top: 8px; }
+    .inline-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
     @media print {
       header, .bottom-nav, .no-print { display: none !important; }
       body { background: #fff; padding: 0; }
       .tab-panel { display: block !important; }
-      #tab-add, #tab-backup { display: none !important; }
+      #tab-upload, #tab-backup { display: none !important; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>CKD Health Tracker</h1>
-    <p>Full Lab PDF/Photo Auto-Parser (v3), Dynamic Tests &amp; Medicines</p>
+    <h1>Multi-Patient Health Tracker (v4)</h1>
+    <p>Auto Patient Detection, Tabular Comparison &amp; AI Review</p>
   </header>
 
   <main>
-    <!-- TAB 1: ADD / AUTO-SCAN REPORT -->
-    <section id="tab-add" class="tab-panel active">
+    <!-- TAB 1: UPLOAD & AUTO-ADD BY PATIENT -->
+    <section id="tab-upload" class="tab-panel active">
       <div class="card">
-        <h2>1. Report Photo / PDF Upload (All Tests Auto-Fill)</h2>
-        <div class="grid-2">
+        <h2>1. Koi Bhi Report PDF / Photo Upload Karein</h2>
+        <label for="reportFile">Select Report Photo (JPG/PNG) or PDF</label>
+        <input type="file" id="reportFile" accept="image/*,application/pdf" />
+        <label class="inline-check">
+          <input type="checkbox" id="autoSaveToggle" checked />
+          File read hote hi Patient Name ke saath apne-aap save karein
+        </label>
+        <div class="btn-row">
+          <button type="button" class="btn btn-accent btn-sm" id="rescanBtn">Re-Scan File</button>
+        </div>
+        <div id="scanStatus" class="status"></div>
+        <details id="rawWrap" style="margin-top:8px; display:none;">
+          <summary class="muted" style="cursor:pointer;">Extracted raw text dekhein</summary>
+          <textarea id="rawText" readonly style="margin-top:6px; min-height:100px; font-size:12px;"></textarea>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>2. Patient &amp; Report Details</h2>
+        <div class="grid-3">
+          <div>
+            <label for="patientName">Patient Name (auto-detected)</label>
+            <input type="text" id="patientName" list="patientDatalist" placeholder="e.g., Abhinav Goswami" />
+            <datalist id="patientDatalist"></datalist>
+          </div>
           <div>
             <label for="reportDate">Report Date</label>
             <input type="date" id="reportDate" />
           </div>
           <div>
-            <label for="labName">Lab / Hospital Name</label>
+            <label for="labName">Lab / Hospital</label>
             <input type="text" id="labName" placeholder="e.g., Dr Lal PathLabs" />
           </div>
         </div>
         <div style="margin-top:10px;">
-          <label for="reportFile">Upload Report Photo (JPG/PNG) or Multi-Page PDF</label>
-          <input type="file" id="reportFile" accept="image/*,application/pdf" />
-          <p class="muted" style="margin:4px 0 0;">PDF ya photo select karte hi saare pages ke test rows (CBC, HbA1c, KFT, Urine PCR, aur koi bhi naya test) apne-aap fill ho jayenge.</p>
+          <label>Detected Test Values (edit ya add kar sakte hain)</label>
+          <div id="testRows"></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline btn-sm" id="addRowBtn">+ Add Test Row</button>
+          </div>
         </div>
-        <div class="btn-row">
-          <button type="button" class="btn btn-accent btn-sm" id="scanOcrBtn">Re-Scan File</button>
-          <button type="button" class="btn btn-outline btn-sm" id="loadPrevHistoryBtn">Load Nov/Sep 2026 History (3 Reports)</button>
-        </div>
-        <div id="ocrStatus" class="status"></div>
-        <details id="ocrRawWrap" style="margin-top:8px; display:none;">
-          <summary class="muted" style="cursor:pointer;">Read kiya hua raw text dekhein</summary>
-          <textarea id="ocrRawText" readonly style="margin-top:6px; min-height:110px; font-size:12px;"></textarea>
-        </details>
-      </div>
-
-      <div class="card">
-        <h2>2. Test Values (Check &amp; Edit Karein)</h2>
-        <div style="margin-bottom:8px;">
-          <span class="muted">Quick add:</span><br />
-          <span class="pill" data-name="Serum Creatinine" data-unit="mg/dL">+ Creatinine</span>
-          <span class="pill" data-name="GFR Estimated" data-unit="mL/min/1.73m2">+ eGFR</span>
-          <span class="pill" data-name="Protein Creatinine Ratio (Urine)" data-unit="ratio">+ Urine PCR</span>
-          <span class="pill" data-name="24h Urine Protein" data-unit="g/day">+ 24h Urine Protein</span>
-          <span class="pill" data-name="uACR" data-unit="mg/g">+ uACR</span>
-          <span class="pill" data-name="Potassium" data-unit="mEq/L">+ Potassium</span>
-          <span class="pill" data-name="Sodium" data-unit="mEq/L">+ Sodium</span>
-          <span class="pill" data-name="Phosphorus" data-unit="mg/dL">+ Phosphorus</span>
-          <span class="pill" data-name="Urea" data-unit="mg/dL">+ Urea</span>
-          <span class="pill" data-name="Uric Acid" data-unit="mg/dL">+ Uric Acid</span>
-          <span class="pill" data-name="Hemoglobin" data-unit="g/dL">+ Hb</span>
-          <span class="pill" data-name="HbA1c" data-unit="%">+ HbA1c</span>
-          <span class="pill" data-name="Blood Pressure" data-unit="mmHg">+ BP</span>
-        </div>
-
-        <div id="testRows"></div>
-
-        <div class="btn-row">
-          <button type="button" class="btn btn-outline btn-sm" id="addCustomRowBtn">+ Add Custom Test</button>
-          <button type="button" class="btn btn-outline btn-sm" id="clearRowsBtn">Clear Empty/All Rows</button>
-        </div>
-
         <div style="margin-top:10px;">
-          <label for="reportNotes">Doctor Advice / Symptoms Note</label>
-          <textarea id="reportNotes" placeholder="e.g., Swelling status, dose change, next test date..."></textarea>
+          <label for="reportNotes">Notes / Doctor Advice</label>
+          <textarea id="reportNotes" placeholder="Symptoms, BP reading, ya doctor ki salah..."></textarea>
         </div>
-
         <div class="btn-row">
-          <button type="button" class="btn btn-primary" id="saveReportBtn">Save Report Record</button>
+          <button type="button" class="btn btn-primary" id="saveReportBtn">Save / Update Report</button>
         </div>
         <div id="saveStatus" class="status"></div>
       </div>
     </section>
 
-    <!-- TAB 2: RECORDS & TRENDS -->
-    <section id="tab-records" class="tab-panel">
+    <!-- TAB 2: TABULAR COMPARISON & TRENDS -->
+    <section id="tab-compare" class="tab-panel">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <h2 style="margin:0;">Trend Chart</h2>
-          <button type="button" class="btn btn-outline btn-sm no-print" onclick="window.print()">Print / Doctor PDF</button>
+          <h2 style="margin:0;">Patient-Wise Tabular Comparison</h2>
+          <button type="button" class="btn btn-outline btn-sm no-print" onclick="window.print()">Print / PDF</button>
         </div>
-        <div style="margin:8px 0;">
-          <label for="trendMetricSelect">Test Select Karein</label>
-          <select id="trendMetricSelect"></select>
+        <div class="grid-2" style="margin-top:8px;">
+          <div>
+            <label for="comparePatientSelect">Patient Chunein</label>
+            <select id="comparePatientSelect"></select>
+          </div>
+          <div>
+            <label for="compareSearch">Test Search / Filter</label>
+            <input type="text" id="compareSearch" placeholder="e.g., Creatinine, Hb, Urea..." />
+          </div>
         </div>
+        <div class="table-wrap" id="comparisonTableWrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Trend Chart</h2>
+        <label for="trendMetricSelect">Test Select Karein</label>
+        <select id="trendMetricSelect"></select>
         <div class="chart-wrap">
           <canvas id="trendChart"></canvas>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Saved Reports</h2>
-        <div id="reportsList"></div>
+      <div class="card no-print">
+        <h2>Saved Reports (Selected Patient)</h2>
+        <div id="patientReportsList"></div>
       </div>
     </section>
 
-    <!-- TAB 3: MEDICINES -->
+    <!-- TAB 3: PATIENT MEDICINES -->
     <section id="tab-meds" class="tab-panel">
       <div class="card no-print">
-        <h2>Medicine Add Karein</h2>
+        <h2>Patient Medicine Add Karein</h2>
         <div class="grid-2">
+          <div>
+            <label for="medPatientSelect">Patient</label>
+            <input type="text" id="medPatientSelect" list="patientDatalist" placeholder="Patient name" />
+          </div>
           <div>
             <label for="medName">Medicine Name</label>
             <input type="text" id="medName" placeholder="e.g., Telmisartan" />
           </div>
+        </div>
+        <div class="grid-3" style="margin-top:8px;">
           <div>
             <label for="medDose">Dose</label>
             <input type="text" id="medDose" placeholder="e.g., 40 mg" />
           </div>
-        </div>
-        <div class="grid-2" style="margin-top:8px;">
           <div>
             <label for="medTiming">Timing</label>
             <input type="text" id="medTiming" placeholder="e.g., Subah nashte ke baad" />
@@ -296,8 +318,8 @@
           </div>
         </div>
         <div style="margin-top:8px;">
-          <label for="medNote">Note / Start Date</label>
-          <input type="text" id="medNote" placeholder="e.g., Started 01 Dec 2026" />
+          <label for="medNote">Start Date / Purpose / Note</label>
+          <input type="text" id="medNote" placeholder="e.g., BP &amp; proteinuria ke liye" />
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-primary" id="saveMedBtn">Save Medicine</button>
@@ -310,14 +332,55 @@
       </div>
     </section>
 
-    <!-- TAB 4: BACKUP -->
+    <!-- TAB 4: AI COMMENTS ON REPORTS & MEDICINES -->
+    <section id="tab-ai" class="tab-panel">
+      <div class="card">
+        <h2>Reports &amp; Medicines par Detailed AI Comments</h2>
+        <div class="grid-2">
+          <div>
+            <label for="aiPatientSelect">Patient Chunein</label>
+            <select id="aiPatientSelect"></select>
+          </div>
+          <div>
+            <label for="aiLanguage">Language</label>
+            <select id="aiLanguage">
+              <option value="Hinglish">Hinglish</option>
+              <option value="English">English</option>
+              <option value="Hindi">Hindi</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:8px;">
+          <label for="aiQuestion">Extra Sawaal (optional)</label>
+          <input type="text" id="aiQuestion" placeholder="e.g., Creatinine aur medicine timing ke baare mein kya puchu?" />
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="runAiBtn">Generate AI Review</button>
+        </div>
+        <div id="aiStatus" class="status"></div>
+        <div id="aiOutput" class="ai-box" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: BACKUP & GEMINI API KEY -->
     <section id="tab-backup" class="tab-panel">
       <div class="card">
+        <h2>Gemini API Key (Optional AI Scan + Detailed Review)</h2>
+        <p class="muted" style="margin-top:0;">Key sirf aapke phone browser ke localStorage mein save hoti hai, GitHub code mein nahi. Key lagane par koi bhi lab report/photo AI se aur zyada accurate read hoti hai aur detailed AI comments milte hain. Bina key ke bhi built-in parser aur comparison summary kaam karta hai.</p>
+        <label for="geminiKeyInput">Gemini API Key</label>
+        <input type="password" id="geminiKeyInput" placeholder="AIza..." />
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="saveKeyBtn">Save API Key</button>
+          <button type="button" class="btn btn-outline btn-sm" id="clearKeyBtn">Clear Key</button>
+        </div>
+        <div id="keyStatus" class="status"></div>
+      </div>
+
+      <div class="card">
         <h2>Backup &amp; Export</h2>
-        <p class="muted" style="margin-top:0;">Saara data aapke phone browser ke IndexedDB mein store hota hai. Browser data clear karne se pehle backup zaroor download karein.</p>
         <div class="btn-row">
           <button type="button" class="btn btn-primary" id="exportJsonBtn">Export Full Backup (JSON)</button>
-          <button type="button" class="btn btn-outline" id="exportCsvBtn">Export Test Table (CSV)</button>
+          <button type="button" class="btn btn-outline" id="exportCsvBtn">Export Comparison (CSV)</button>
         </div>
         <div style="margin-top:12px;">
           <label for="importJsonFile">Restore Backup (JSON file select karein)</label>
@@ -329,9 +392,10 @@
   </main>
 
   <nav class="bottom-nav no-print">
-    <button type="button" class="nav-btn active" data-tab="tab-add">+ Report</button>
-    <button type="button" class="nav-btn" data-tab="tab-records">Trends</button>
+    <button type="button" class="nav-btn active" data-tab="tab-upload">+ Upload</button>
+    <button type="button" class="nav-btn" data-tab="tab-compare">Compare</button>
     <button type="button" class="nav-btn" data-tab="tab-meds">Medicines</button>
+    <button type="button" class="nav-btn" data-tab="tab-ai">AI Review</button>
     <button type="button" class="nav-btn" data-tab="tab-backup">Backup</button>
   </nav>
 
@@ -341,8 +405,9 @@
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     }
 
-    const DB_NAME = "ckd_health_tracker_v1";
+    const DB_NAME = "multi_patient_health_v4";
     const DB_VERSION = 1;
+    const KEY_STORAGE = "mph_gemini_api_key_v4";
     let db;
     let trendChartInstance = null;
 
@@ -403,6 +468,19 @@
         .replace(/"/g, "&quot;");
     }
 
+    function normalizePatientName(raw) {
+      let cleaned = String(raw || "")
+        .replace(/^(mr\.?|mrs\.?|ms\.?|miss|shri|smt\.?|dr\.?|master|baby)\s+/i, "")
+        .replace(/[^A-Za-z.\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!cleaned) return "Unknown Patient";
+      return cleaned
+        .split(" ")
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(" ");
+    }
+
     function addTestRow(name = "", value = "", unit = "") {
       const container = document.getElementById("testRows");
       const existing = Array.from(container.querySelectorAll(".test-row")).find(
@@ -424,134 +502,13 @@
       container.appendChild(row);
     }
 
-    const MONTHS = {
-      jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
-      jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12"
-    };
-
-    const LAL_CATALOG = [
-      { label: "Hemoglobin", unit: "g/dL", section: "any", re: /Hemoglobin\s*\(Photometry\)/i },
-      { label: "Packed Cell Volume (PCV)", unit: "%", section: "any", re: /Packed\s+Cell\s+Volume\s*\(PCV\)/i },
-      { label: "RBC Count", unit: "mill/mm3", section: "any", re: /RBC\s+Count\s*\(/i },
-      { label: "MCV", unit: "fL", section: "any", re: /\bMCV\s*\(Derived/i },
-      { label: "MCH", unit: "pg", section: "any", re: /\bMCH\s*\(Calculated/i },
-      { label: "MCHC", unit: "g/dL", section: "any", re: /\bMCHC\s*\(Calculated/i },
-      { label: "RDW-CV", unit: "%", section: "any", re: /RDW-CV\)?/i },
-      { label: "Total Leukocyte Count (TLC)", unit: "thou/mm3", section: "any", re: /Total\s+Leukocyte\s+Count\s*\(TLC\)/i },
-      { label: "Segmented Neutrophils", unit: "%", section: "any", re: /Segmented\s+Neutrophils/i },
-      { label: "Lymphocytes (%)", unit: "%", section: "any", re: /Lymphocytes\s*\(Optical\/Impedance\)/i },
-      { label: "Monocytes (%)", unit: "%", section: "any", re: /Monocytes\s*\(Optical\/Impedance\)/i },
-      { label: "Eosinophils (%)", unit: "%", section: "any", re: /Eosinophils\s*\(Optical\/Impedance\)/i },
-      { label: "Basophils (%)", unit: "%", section: "any", re: /Basophils\s*\(Optical\/Impedance\)/i },
-      { label: "Absolute Neutrophils", unit: "thou/mm3", section: "any", re: /Neutrophils\s*\(Calculated\)/i },
-      { label: "Absolute Lymphocytes", unit: "thou/mm3", section: "any", re: /Lymphocytes\s*\(Calculated\)/i },
-      { label: "Absolute Monocytes", unit: "thou/mm3", section: "any", re: /Monocytes\s*\(Calculated\)/i },
-      { label: "Absolute Eosinophils", unit: "thou/mm3", section: "any", re: /Eosinophils\s*\(Calculated\)/i },
-      { label: "Absolute Basophils", unit: "thou/mm3", section: "any", re: /Basophils\s*\(Calculated\)/i },
-      { label: "Platelet Count", unit: "thou/mm3", section: "any", re: /Platelet\s+Count\s*\(Optical\/Impedance\)/i },
-      { label: "Mean Platelet Volume (MPV)", unit: "fL", section: "any", re: /Mean\s+Platelet\s+Volume/i },
-      { label: "HbA1c", unit: "%", section: "any", re: /\bHbA[1l]c\s+(?=\d)/i },
-      { label: "Estimated Average Glucose (eAG)", unit: "mg/dL", section: "any", re: /Estimated\s+average\s+glucose\s*\(eAG\)/i },
-      { label: "Serum Creatinine", unit: "mg/dL", section: "kft", re: /Creatinine\s*\(COMPENSATED\s+JAFFE/i },
-      { label: "GFR Estimated", unit: "mL/min/1.73m2", section: "kft", re: /GFR\s+Estimated\s*\(/i },
-      { label: "GFR Category", unit: "", section: "kft", isText: true, re: /GFR\s+Category\s*\([^)]*\)\s*(G[1-5][ab]?)/i },
-      { label: "Urea", unit: "mg/dL", section: "kft", re: /\bUrea\s*\(Urease\s+UV\)/i },
-      { label: "Urea Nitrogen Blood (BUN)", unit: "mg/dL", section: "kft", re: /Urea\s+Nitrogen\s+Blood\s*\(/i },
-      { label: "BUN/Creatinine Ratio", unit: "ratio", section: "kft", re: /BUN\/Creatinine\s+Ratio/i },
-      { label: "Uric Acid", unit: "mg/dL", section: "kft", re: /Uric\s+Acid\s*\(/i },
-      { label: "Total Protein (Serum)", unit: "g/dL", section: "kft", re: /Total\s+Protein\s*\(Biuret\)/i },
-      { label: "Albumin (Serum)", unit: "g/dL", section: "kft", re: /Albumin\s*\(Biuret\)/i },
-      { label: "Globulin", unit: "g/dL", section: "kft", re: /Globulin\s*\(Calculated\)/i },
-      { label: "A : G Ratio", unit: "ratio", section: "kft", re: /A\s*:\s*G\s+Ratio/i },
-      { label: "Calcium Total", unit: "mg/dL", section: "kft", re: /Calcium\s+Total/i },
-      { label: "Phosphorus", unit: "mg/dL", section: "kft", re: /Phosphorus\s*\(/i },
-      { label: "Sodium", unit: "mEq/L", section: "kft", re: /Sodium\s*\(/i },
-      { label: "Potassium", unit: "mEq/L", section: "kft", re: /Potassium\s*\(/i },
-      { label: "Chloride", unit: "mEq/L", section: "kft", re: /Chloride\s*\(/i },
-      { label: "Urine Protein Total", unit: "mg/dL", section: "urine", re: /Protein\s+Total\s+(?=\d)/i },
-      { label: "Urine Creatinine", unit: "mg/dL", section: "urine", re: /\bCreatinine\s+(?=\d)/i },
-      { label: "Protein Creatinine Ratio (Urine)", unit: "ratio", section: "urine", re: /Protein\s+Creatinine\s+Ratio\s+(?=\d)/i }
-    ];
-
-    function parseAndFillFromText(text) {
-      document.getElementById("ocrRawWrap").style.display = "block";
-      document.getElementById("ocrRawText").value = text;
-
-      if (/dr\.?\s*lal\s*path\s*labs/i.test(text)) {
-        document.getElementById("labName").value = "Dr Lal PathLabs";
-      }
-
-      const repDate = text.match(/Reported\s*:?\s*(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})/i);
-      const colDate = text.match(/Collected\s*:?\s*(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})/i);
-      const isoMatch = text.match(/\b(20\d{2})[-\/.](0?[1-9]|1[0-2])[-\/.](0?[1-9]|[12]\d|3[01])\b/);
-      const dmyMatch = repDate || colDate || text.match(/\b(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})\b/);
-      const monMatch = text.match(/\b(0?[1-9]|[12]\d|3[01])[-\s]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\s,]+(20\d{2})\b/i);
-
-      if (dmyMatch) {
-        document.getElementById("reportDate").value =
-          dmyMatch[3] + "-" + dmyMatch[2].padStart(2, "0") + "-" + dmyMatch[1].padStart(2, "0");
-      } else if (isoMatch) {
-        document.getElementById("reportDate").value =
-          isoMatch[1] + "-" + isoMatch[2].padStart(2, "0") + "-" + isoMatch[3].padStart(2, "0");
-      } else if (monMatch) {
-        const mm = MONTHS[monMatch[2].slice(0, 3).toLowerCase()];
-        document.getElementById("reportDate").value =
-          monMatch[3] + "-" + mm + "-" + monMatch[1].padStart(2, "0");
-      }
-
-      document.getElementById("testRows").innerHTML = "";
-      let matched = 0;
-
-      const urineIdx = text.search(/PROTEIN\s*-\s*CREATININE\s+RATIO,\s*URINE/i);
-      const mainText = urineIdx >= 0 ? text.slice(0, urineIdx) : text;
-      const urineText = urineIdx >= 0 ? text.slice(urineIdx) : "";
-
-      for (const item of LAL_CATALOG) {
-        const scope = item.section === "urine" ? urineText : mainText;
-        if (!scope) continue;
-        if (item.isText) {
-          const tm = scope.match(item.re);
-          if (tm && tm[1]) {
-            addTestRow(item.label, tm[1].trim(), item.unit);
-            matched++;
-          }
-          continue;
-        }
-        const combined = new RegExp(item.re.source + "[^\\d\\n]{0,45}(\\d+(?:\\.\\d+)?)", "i");
-        const m = scope.match(combined);
-        if (m && m[1]) {
-          addTestRow(item.label, m[1], item.unit);
-          matched++;
-        }
-      }
-
-      const lines = text.split(/\r?\n/);
-      const genericLineRegex = /^([A-Za-z][A-Za-z0-9\s\/\(\)\-:]{2,42}?)\s+(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/day|mg\/g|mEq\/L|mmol\/L|ng\/mL|pg\/mL|uIU\/mL|mIU\/L|thou\/mm3|mill\/mm3|fL|pg|%|U\/L)\b/i;
-      const existingNames = () =>
-        Array.from(document.querySelectorAll("#testRows .t-name")).map((el) => el.value.trim().toLowerCase());
-
-      for (const line of lines) {
-        const gm = line.trim().match(genericLineRegex);
-        if (gm) {
-          const cleanName = gm[1].replace(/\s*\([^)]*\)\s*$/, "").trim();
-          const lower = cleanName.toLowerCase();
-          if (/^(ref|normal|range|page|age|sex|id|date|tel|fax|cin|web|regd|processed|collected|reported)/i.test(cleanName)) {
-            continue;
-          }
-          const already = existingNames().some((n) => n === lower || n.includes(lower) || lower.includes(n));
-          if (!already) {
-            addTestRow(cleanName, gm[2], gm[3]);
-            matched++;
-          }
-        }
-      }
-
-      if (matched === 0) {
-        addTestRow("Serum Creatinine", "", "mg/dL");
-        addTestRow("GFR Estimated", "", "mL/min/1.73m2");
-        addTestRow("Protein Creatinine Ratio (Urine)", "", "ratio");
-      }
-      return matched;
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
     }
 
     function reconstructLinesFromItems(items) {
@@ -570,408 +527,236 @@
       }
       rows.sort((a, b) => b.y - a.y);
       return rows
-        .map((r) =>
-          r.cells
-            .sort((a, b) => a.x - b.x)
-            .map((c) => c.str)
-            .join("  ")
-        )
+        .map((r) => r.cells.sort((a, b) => a.x - b.x).map((c) => c.str).join("  "))
         .join("\n");
     }
 
-    async function extractTextFromPdf(file, statusEl) {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      let combinedText = "";
-      const totalPages = pdf.numPages;
-
-      for (let i = 1; i <= totalPages; i++) {
-        showStatus(statusEl, "PDF page " + i + "/" + totalPages + " read ho raha hai...");
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-        combinedText += reconstructLinesFromItems(content.items) + "\n";
-      }
-
-      if (combinedText.trim().length < 60) {
-        combinedText = "";
-        for (let i = 1; i <= totalPages; i++) {
-          showStatus(statusEl, "Scanned PDF page " + i + "/" + totalPages + " OCR ho raha hai...");
+    async function extractTextLocally(file, statusEl) {
+      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        let text = "";
+        for (let i = 1; i <= pdf.numPages; i++) {
+          showStatus(statusEl, "PDF page " + i + "/" + pdf.numPages + " read ho raha hai...");
           const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale: 2.0 });
-          const canvas = document.createElement("canvas");
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-          const ocrRes = await Tesseract.recognize(canvas, "eng");
-          combinedText += (ocrRes.data.text || "") + "\n";
+          const content = await page.getTextContent();
+          text += reconstructLinesFromItems(content.items) + "\n";
         }
+        if (text.trim().length < 60) {
+          text = "";
+          for (let i = 1; i <= pdf.numPages; i++) {
+            showStatus(statusEl, "Scanned PDF page " + i + "/" + pdf.numPages + " OCR ho raha hai...");
+            const page = await pdf.getPage(i);
+            const vp = page.getViewport({ scale: 2.0 });
+            const canvas = document.createElement("canvas");
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+            const res = await Tesseract.recognize(canvas, "eng");
+            text += (res.data.text || "") + "\n";
+          }
+        }
+        return text;
       }
-      return combinedText;
+      showStatus(statusEl, "Photo OCR scan ho rahi hai...");
+      const res = await Tesseract.recognize(file, "eng");
+      return res.data.text || "";
     }
 
-    async function runAutoRead() {
-      const fileInput = document.getElementById("reportFile");
-      const statusEl = document.getElementById("ocrStatus");
-      const file = fileInput.files[0];
-      if (!file) {
-        showStatus(statusEl, "Pehle report ki photo (JPG/PNG) ya PDF select karein.");
-        return;
+    function parseReportTextLocally(text) {
+      let patient = "Unknown Patient";
+      const nameMatch = text.match(/(?:Patient\s*Name|Pt\.?\s*Name|\bName)\s*[:\-]\s*([A-Za-z][A-Za-z.\s]{2,36}?)(?=\s{2,}|\bAge\b|\bSex\b|\bGender\b|\bLab\b|\n|$)/i);
+      if (nameMatch && nameMatch[1]) {
+        patient = normalizePatientName(nameMatch[1]);
       }
-      try {
-        let extracted = "";
-        if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-          extracted = await extractTextFromPdf(file, statusEl);
-        } else if (file.type.startsWith("image/")) {
-          showStatus(statusEl, "Photo scan ho rahi hai... (10-20 sec lag sakte hain)");
-          const result = await Tesseract.recognize(file, "eng", {
-            logger: (m) => {
-              if (m.status === "recognizing text") {
-                showStatus(statusEl, "Scanning: " + Math.round((m.progress || 0) * 100) + "%");
-              }
-            }
-          });
-          extracted = result.data.text || "";
-        } else {
-          showStatus(statusEl, "Sirf JPG/PNG photo ya PDF file select karein.");
-          return;
-        }
 
-        const matched = parseAndFillFromText(extracted);
-        showStatus(
-          statusEl,
-          matched > 0
-            ? matched + " test values apne-aap fill ho gayi! Save karne se pehle numbers check karke Save Report Record dabayein."
-            : "File read hui, par rows match nahi hui. Raw text dekhkar manual edit karein."
-        );
-      } catch (err) {
-        showStatus(statusEl, "Auto-read fail hua. Internet check karein ya manual entry karein.");
+      let date = new Date().toISOString().slice(0, 10);
+      const repDate = text.match(/(?:Reported|Report\s*Date|Collected|Date)\s*:?\s*(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})/i);
+      const isoDate = text.match(/\b(20\d{2})[-\/.](0?[1-9]|1[0-2])[-\/.](0?[1-9]|[12]\d|3[01])\b/);
+      if (repDate) {
+        date = repDate[3] + "-" + repDate[2].padStart(2, "0") + "-" + repDate[1].padStart(2, "0");
+      } else if (isoDate) {
+        date = isoDate[1] + "-" + isoDate[2].padStart(2, "0") + "-" + isoDate[3].padStart(2, "0");
       }
-    }
 
-    async function loadLalHistoryPreset() {
-      const statusEl = document.getElementById("ocrStatus");
-      const presetReports = [
-        {
-          id: "lal_540511199_20261128",
-          date: "2026-11-28",
-          lab: "Dr Lal PathLabs",
-          notes: "Lab No. 540511199 (Collected 27-11-2026)",
-          attachment: null,
-          tests: [
-            { name: "Hemoglobin", value: "13.38", unit: "g/dL" },
-            { name: "Packed Cell Volume (PCV)", value: "41.00", unit: "%" },
-            { name: "RBC Count", value: "4.72", unit: "mill/mm3" },
-            { name: "MCV", value: "86.90", unit: "fL" },
-            { name: "MCH", value: "28.30", unit: "pg" },
-            { name: "MCHC", value: "32.60", unit: "g/dL" },
-            { name: "RDW-CV", value: "14.00", unit: "%" },
-            { name: "Total Leukocyte Count (TLC)", value: "6.00", unit: "thou/mm3" },
-            { name: "Segmented Neutrophils", value: "44.78", unit: "%" },
-            { name: "Lymphocytes (%)", value: "44.30", unit: "%" },
-            { name: "Monocytes (%)", value: "7.63", unit: "%" },
-            { name: "Eosinophils (%)", value: "3.15", unit: "%" },
-            { name: "Basophils (%)", value: "0.14", unit: "%" },
-            { name: "Absolute Neutrophils", value: "2.69", unit: "thou/mm3" },
-            { name: "Absolute Lymphocytes", value: "2.66", unit: "thou/mm3" },
-            { name: "Absolute Monocytes", value: "0.46", unit: "thou/mm3" },
-            { name: "Absolute Eosinophils", value: "0.19", unit: "thou/mm3" },
-            { name: "Absolute Basophils", value: "0.01", unit: "thou/mm3" },
-            { name: "Platelet Count", value: "136", unit: "thou/mm3" },
-            { name: "Mean Platelet Volume (MPV)", value: "11.0", unit: "fL" },
-            { name: "HbA1c", value: "6.0", unit: "%" },
-            { name: "Estimated Average Glucose (eAG)", value: "126", unit: "mg/dL" },
-            { name: "Serum Creatinine", value: "2.05", unit: "mg/dL" },
-            { name: "GFR Estimated", value: "41", unit: "mL/min/1.73m2" },
-            { name: "GFR Category", value: "G3b", unit: "" },
-            { name: "Urea", value: "58.20", unit: "mg/dL" },
-            { name: "Urea Nitrogen Blood (BUN)", value: "27.18", unit: "mg/dL" },
-            { name: "BUN/Creatinine Ratio", value: "13", unit: "ratio" },
-            { name: "Uric Acid", value: "6.14", unit: "mg/dL" },
-            { name: "Total Protein (Serum)", value: "7.73", unit: "g/dL" },
-            { name: "Albumin (Serum)", value: "4.24", unit: "g/dL" },
-            { name: "Globulin", value: "3.49", unit: "g/dL" },
-            { name: "A : G Ratio", value: "1.21", unit: "ratio" },
-            { name: "Calcium Total", value: "9.13", unit: "mg/dL" },
-            { name: "Phosphorus", value: "4.67", unit: "mg/dL" },
-            { name: "Sodium", value: "139.70", unit: "mEq/L" },
-            { name: "Potassium", value: "4.64", unit: "mEq/L" },
-            { name: "Chloride", value: "106.87", unit: "mEq/L" },
-            { name: "Urine Protein Total", value: "21.02", unit: "mg/dL" },
-            { name: "Urine Creatinine", value: "60.21", unit: "mg/dL" },
-            { name: "Protein Creatinine Ratio (Urine)", value: "0.35", unit: "ratio" }
-          ]
-        },
-        {
-          id: "lal_prev1_20260925",
-          date: "2026-09-25",
-          lab: "Dr Lal PathLabs",
-          notes: "Previous 1 from comparative report",
-          attachment: null,
-          tests: [
-            { name: "Hemoglobin", value: "12.60", unit: "g/dL" },
-            { name: "Packed Cell Volume (PCV)", value: "38.80", unit: "%" },
-            { name: "RBC Count", value: "4.18", unit: "mill/mm3" },
-            { name: "MCV", value: "92.80", unit: "fL" },
-            { name: "MCH", value: "30.10", unit: "pg" },
-            { name: "MCHC", value: "32.50", unit: "g/dL" },
-            { name: "RDW-CV", value: "12.80", unit: "%" },
-            { name: "Total Leukocyte Count (TLC)", value: "5.40", unit: "thou/mm3" },
-            { name: "Segmented Neutrophils", value: "45.70", unit: "%" },
-            { name: "Lymphocytes (%)", value: "44.30", unit: "%" },
-            { name: "Monocytes (%)", value: "5.60", unit: "%" },
-            { name: "Eosinophils (%)", value: "3.50", unit: "%" },
-            { name: "Basophils (%)", value: "0.90", unit: "%" },
-            { name: "Absolute Neutrophils", value: "2.47", unit: "thou/mm3" },
-            { name: "Absolute Lymphocytes", value: "2.39", unit: "thou/mm3" },
-            { name: "Absolute Monocytes", value: "0.30", unit: "thou/mm3" },
-            { name: "Absolute Eosinophils", value: "0.19", unit: "thou/mm3" },
-            { name: "Absolute Basophils", value: "0.05", unit: "thou/mm3" },
-            { name: "Platelet Count", value: "166", unit: "thou/mm3" },
-            { name: "Mean Platelet Volume (MPV)", value: "12.8", unit: "fL" },
-            { name: "HbA1c", value: "5.6", unit: "%" },
-            { name: "Estimated Average Glucose (eAG)", value: "114", unit: "mg/dL" },
-            { name: "Serum Creatinine", value: "2.05", unit: "mg/dL" },
-            { name: "GFR Estimated", value: "41", unit: "mL/min/1.73m2" },
-            { name: "GFR Category", value: "G3b", unit: "" },
-            { name: "Urea", value: "62.60", unit: "mg/dL" },
-            { name: "Urea Nitrogen Blood (BUN)", value: "29.23", unit: "mg/dL" },
-            { name: "BUN/Creatinine Ratio", value: "14", unit: "ratio" },
-            { name: "Uric Acid", value: "6.30", unit: "mg/dL" },
-            { name: "Total Protein (Serum)", value: "7.35", unit: "g/dL" },
-            { name: "Albumin (Serum)", value: "4.25", unit: "g/dL" },
-            { name: "Globulin", value: "3.10", unit: "g/dL" },
-            { name: "A : G Ratio", value: "1.37", unit: "ratio" },
-            { name: "Calcium Total", value: "8.97", unit: "mg/dL" },
-            { name: "Phosphorus", value: "4.78", unit: "mg/dL" },
-            { name: "Sodium", value: "139.30", unit: "mEq/L" },
-            { name: "Potassium", value: "4.46", unit: "mEq/L" },
-            { name: "Chloride", value: "107.29", unit: "mEq/L" },
-            { name: "Urine Protein Total", value: "11.47", unit: "mg/dL" },
-            { name: "Urine Creatinine", value: "32.57", unit: "mg/dL" },
-            { name: "Protein Creatinine Ratio (Urine)", value: "0.35", unit: "ratio" }
-          ]
-        },
-        {
-          id: "lal_prev2_20260907",
-          date: "2026-09-07",
-          lab: "Dr Lal PathLabs",
-          notes: "Previous 2 from comparative report",
-          attachment: null,
-          tests: [
-            { name: "Hemoglobin", value: "13.10", unit: "g/dL" },
-            { name: "Packed Cell Volume (PCV)", value: "40.40", unit: "%" },
-            { name: "RBC Count", value: "4.30", unit: "mill/mm3" },
-            { name: "MCV", value: "94.00", unit: "fL" },
-            { name: "MCH", value: "30.50", unit: "pg" },
-            { name: "MCHC", value: "32.40", unit: "g/dL" },
-            { name: "RDW-CV", value: "13.10", unit: "%" },
-            { name: "Total Leukocyte Count (TLC)", value: "6.50", unit: "thou/mm3" },
-            { name: "Segmented Neutrophils", value: "51.20", unit: "%" },
-            { name: "Lymphocytes (%)", value: "42.80", unit: "%" },
-            { name: "Monocytes (%)", value: "3.20", unit: "%" },
-            { name: "Eosinophils (%)", value: "2.30", unit: "%" },
-            { name: "Basophils (%)", value: "0.50", unit: "%" },
-            { name: "Absolute Neutrophils", value: "3.33", unit: "thou/mm3" },
-            { name: "Absolute Lymphocytes", value: "2.78", unit: "thou/mm3" },
-            { name: "Absolute Monocytes", value: "0.21", unit: "thou/mm3" },
-            { name: "Absolute Eosinophils", value: "0.15", unit: "thou/mm3" },
-            { name: "Absolute Basophils", value: "0.03", unit: "thou/mm3" },
-            { name: "Platelet Count", value: "190", unit: "thou/mm3" },
-            { name: "Mean Platelet Volume (MPV)", value: "12.2", unit: "fL" },
-            { name: "HbA1c", value: "5.8", unit: "%" },
-            { name: "Estimated Average Glucose (eAG)", value: "120", unit: "mg/dL" },
-            { name: "Serum Creatinine", value: "1.96", unit: "mg/dL" },
-            { name: "GFR Estimated", value: "44", unit: "mL/min/1.73m2" },
-            { name: "GFR Category", value: "G3b", unit: "" },
-            { name: "Urea", value: "46.30", unit: "mg/dL" },
-            { name: "Urea Nitrogen Blood (BUN)", value: "21.62", unit: "mg/dL" },
-            { name: "BUN/Creatinine Ratio", value: "11", unit: "ratio" },
-            { name: "Uric Acid", value: "5.84", unit: "mg/dL" },
-            { name: "Total Protein (Serum)", value: "7.53", unit: "g/dL" },
-            { name: "Albumin (Serum)", value: "4.33", unit: "g/dL" },
-            { name: "Globulin", value: "3.20", unit: "g/dL" },
-            { name: "A : G Ratio", value: "1.35", unit: "ratio" },
-            { name: "Calcium Total", value: "9.30", unit: "mg/dL" },
-            { name: "Phosphorus", value: "4.41", unit: "mg/dL" },
-            { name: "Sodium", value: "139.90", unit: "mEq/L" },
-            { name: "Potassium", value: "4.38", unit: "mEq/L" },
-            { name: "Chloride", value: "102.45", unit: "mEq/L" },
-            { name: "Urine Protein Total", value: "47.00", unit: "mg/dL" },
-            { name: "Urine Creatinine", value: "97.00", unit: "mg/dL" },
-            { name: "Protein Creatinine Ratio (Urine)", value: "0.48", unit: "ratio" }
-          ]
-        }
+      let lab = "";
+      if (/dr\.?\s*lal\s*path\s*labs/i.test(text)) lab = "Dr Lal PathLabs";
+      else if (/metropolis/i.test(text)) lab = "Metropolis";
+      else if (/thyrocare/i.test(text)) lab = "Thyrocare";
+      else if (/srl|agilus/i.test(text)) lab = "Agilus / SRL";
+
+      const tests = [];
+      const seen = new Set();
+      const pushTest = (name, value, unit) => {
+        const key = name.trim().toLowerCase();
+        if (!name || !value || seen.has(key)) return;
+        seen.add(key);
+        tests.push({ name: name.trim(), value: String(value).trim(), unit: String(unit || "").trim() });
+      };
+
+      const catalog = [
+        ["Hemoglobin", "g/dL", /(?:Hemoglobin|\bHb\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["Packed Cell Volume (PCV)", "%", /Packed\s+Cell\s+Volume[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["RBC Count", "mill/mm3", /RBC\s+Count[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["MCV", "fL", /\bMCV\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["MCH", "pg", /\bMCH\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["MCHC", "g/dL", /\bMCHC\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["RDW-CV", "%", /RDW-CV[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["TLC", "thou/mm3", /(?:Total\s+Leukocyte\s+Count|\bTLC\b|\bWBC\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["Platelet Count", "thou/mm3", /Platelet\s+Count[^\d\n]{0,30}(\d+(?:\.\d+)?)/i],
+        ["HbA1c", "%", /HbA[1l]c[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["eAG", "mg/dL", /Estimated\s+average\s+glucose[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Serum Creatinine", "mg/dL", /Creatinine\s*\([^)]*JAFFE[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["GFR Estimated", "mL/min/1.73m2", /(?:GFR\s+Estimated|eGFR)[^\d\n]{0,40}(\d+(?:\.\d+)?)/i],
+        ["Urea", "mg/dL", /\bUrea\s*\([^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["BUN", "mg/dL", /(?:Urea\s+Nitrogen\s+Blood|\bBUN\b)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Uric Acid", "mg/dL", /Uric\s+Acid[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Total Protein (Serum)", "g/dL", /Total\s+Protein\s*\(Biuret[^\d\n]{0,20}(\d+(?:\.\d+)?)/i],
+        ["Albumin (Serum)", "g/dL", /Albumin\s*\(Biuret[^\d\n]{0,20}(\d+(?:\.\d+)?)/i],
+        ["Globulin", "g/dL", /Globulin[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Calcium Total", "mg/dL", /Calcium(?:\s+Total)?[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Phosphorus", "mg/dL", /Phosphor(?:us|ous)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Sodium", "mEq/L", /Sodium[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Potassium", "mEq/L", /Potassium[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Chloride", "mEq/L", /Chloride[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["Protein Creatinine Ratio (Urine)", "ratio", /Protein\s+Creatinine\s+Ratio[^\d\n]{0,25}(\d+(?:\.\d+)?)/i],
+        ["uACR", "mg/g", /(?:uACR|Albumin\s*\/?\s*Creatinine\s*Ratio)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i]
       ];
-      for (const rep of presetReports) {
-        await dbPut("reports", rep);
+      for (const [name, unit, re] of catalog) {
+        const m = text.match(re);
+        if (m && m[1]) pushTest(name, m[1], unit);
       }
-      showStatus(statusEl, "07-Sep-2026, 25-Sep-2026, aur 28-Nov-2026 ke sabhi 41 test values Trends tab mein save ho gaye.");
-      await renderReportsAndTrends();
+
+      const lineRe = /^([A-Za-z][A-Za-z0-9\s\/\(\)\-]{2,36}?)\s+(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/day|mg\/g|mEq\/L|mmol\/L|ng\/mL|pg\/mL|uIU\/mL|mIU\/L|thou\/mm3|mill\/mm3|fL|pg|%|U\/L)\b/i;
+      for (const line of text.split(/\r?\n/)) {
+        const gm = line.trim().match(lineRe);
+        if (gm && !/^(ref|normal|range|page|age|sex|id|date|tel|fax|cin|web|regd)/i.test(gm[1])) {
+          pushTest(gm[1].replace(/\s*\([^)]*\)\s*$/, ""), gm[2], gm[3]);
+        }
+      }
+
+      return { patient, date, lab, tests };
     }
 
-    function fileToDataUrl(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
+    async function extractWithGemini(file, dataUrl) {
+      const apiKey = (localStorage.getItem(KEY_STORAGE) || "").trim();
+      if (!apiKey) return null;
+      const base64 = dataUrl.split(",")[1];
+      const mimeType = file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/jpeg");
+      const prompt =
+        "Extract lab report data as strict JSON only with keys: patientName (string), reportDate (YYYY-MM-DD), labName (string), tests (array of {name, value, unit} for current report values only, ignoring Previous columns).";
+      const resp = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
+            generationConfig: { responseMimeType: "application/json" }
+          })
+        }
+      );
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      const parsed = JSON.parse(raw);
+      return {
+        patient: normalizePatientName(parsed.patientName || "Unknown Patient"),
+        date: parsed.reportDate || new Date().toISOString().slice(0, 10),
+        lab: parsed.labName || "",
+        tests: Array.isArray(parsed.tests) ? parsed.tests : []
+      };
     }
 
-    async function saveReport() {
+    async function handleFileUpload() {
+      const file = document.getElementById("reportFile").files[0];
+      const statusEl = document.getElementById("scanStatus");
+      if (!file) return;
+      try {
+        const dataUrl = await fileToDataUrl(file);
+        showStatus(statusEl, "File read ho rahi hai...");
+        let parsed = null;
+        try {
+          parsed = await extractWithGemini(file, dataUrl);
+        } catch {}
+
+        if (!parsed || !parsed.tests || parsed.tests.length === 0) {
+          const text = await extractTextLocally(file, statusEl);
+          document.getElementById("rawWrap").style.display = "block";
+          document.getElementById("rawText").value = text;
+          parsed = parseReportTextLocally(text);
+        }
+
+        document.getElementById("patientName").value = parsed.patient;
+        document.getElementById("reportDate").value = parsed.date;
+        document.getElementById("labName").value = parsed.lab;
+        document.getElementById("testRows").innerHTML = "";
+        parsed.tests.forEach((t) => addTestRow(t.name, t.value, t.unit));
+        if (parsed.tests.length === 0) addTestRow("", "", "");
+
+        if (document.getElementById("autoSaveToggle").checked && parsed.tests.length > 0) {
+          const record = {
+            id: "rep_" + parsed.patient.toLowerCase().replace(/\s+/g, "_") + "_" + parsed.date + "_" + Date.now(),
+            patient: parsed.patient,
+            date: parsed.date,
+            lab: parsed.lab,
+            notes: document.getElementById("reportNotes").value.trim(),
+            tests: parsed.tests,
+            attachment: { name: file.name, type: file.type, dataUrl }
+          };
+          await dbPut("reports", record);
+          await refreshAllViews(parsed.patient);
+          showStatus(
+            statusEl,
+            parsed.patient + " (" + parsed.date + ") ke " + parsed.tests.length + " test values apne-aap save ho gaye."
+          );
+        } else {
+          showStatus(statusEl, parsed.patient + " ke " + parsed.tests.length + " test fill hue. Verify karke Save dabayein.");
+        }
+      } catch {
+        showStatus(statusEl, "File read karne mein error aaya. Manual form se save kar sakte hain.");
+      }
+    }
+
+    async function saveReportManual() {
+      const patient = normalizePatientName(document.getElementById("patientName").value);
       const date = document.getElementById("reportDate").value;
       const lab = document.getElementById("labName").value.trim();
       const notes = document.getElementById("reportNotes").value.trim();
       const statusEl = document.getElementById("saveStatus");
-      if (!date) {
-        showStatus(statusEl, "Report Date select karein.");
-        return;
-      }
       const tests = Array.from(document.querySelectorAll("#testRows .test-row"))
-        .map((row) => ({
-          name: row.querySelector(".t-name").value.trim(),
-          value: row.querySelector(".t-val").value.trim(),
-          unit: row.querySelector(".t-unit").value.trim()
+        .map((r) => ({
+          name: r.querySelector(".t-name").value.trim(),
+          value: r.querySelector(".t-val").value.trim(),
+          unit: r.querySelector(".t-unit").value.trim()
         }))
         .filter((t) => t.name && t.value !== "");
-
-      if (tests.length === 0) {
-        showStatus(statusEl, "Kam se kam ek test value enter karein.");
+      if (!date || tests.length === 0) {
+        showStatus(statusEl, "Date aur kam se kam 1 test value zaroori hai.");
         return;
       }
-
       const file = document.getElementById("reportFile").files[0];
-      let attachment = null;
-      if (file) {
-        attachment = {
-          name: file.name,
-          type: file.type,
-          dataUrl: await fileToDataUrl(file)
-        };
-      }
-
-      const record = {
+      const attachment = file ? { name: file.name, type: file.type, dataUrl: await fileToDataUrl(file) } : null;
+      await dbPut("reports", {
         id: "rep_" + Date.now(),
+        patient,
         date,
         lab,
         notes,
         tests,
         attachment
-      };
-      await dbPut("reports", record);
-
-      document.getElementById("reportNotes").value = "";
-      document.getElementById("reportFile").value = "";
-      showStatus(statusEl, tests.length + " test values ke saath report record save ho gaya.");
-      await renderReportsAndTrends();
-    }
-
-    async function renderReportsAndTrends() {
-      const reports = (await dbGetAll("reports")).sort((a, b) => b.date.localeCompare(a.date));
-      const listEl = document.getElementById("reportsList");
-      const selectEl = document.getElementById("trendMetricSelect");
-
-      if (reports.length === 0) {
-        listEl.innerHTML = '<p class="muted">Abhi koi report saved nahi hai.</p>';
-        selectEl.innerHTML = "";
-        if (trendChartInstance) trendChartInstance.destroy();
-        return;
-      }
-
-      const metricSet = new Set();
-      reports.forEach((r) => r.tests.forEach((t) => metricSet.add(t.name)));
-      const prevMetric = selectEl.value;
-      const metrics = Array.from(metricSet);
-      selectEl.innerHTML = metrics
-        .map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + "</option>")
-        .join("");
-      if (prevMetric && metrics.includes(prevMetric)) {
-        selectEl.value = prevMetric;
-      } else if (metrics.includes("Serum Creatinine")) {
-        selectEl.value = "Serum Creatinine";
-      }
-
-      drawTrendChart(reports, selectEl.value);
-
-      listEl.innerHTML = reports
-        .map((r) => {
-          const rowsHtml = r.tests
-            .map(
-              (t) =>
-                "<tr><td>" + escapeHtml(t.name) + "</td><td><strong>" + escapeHtml(t.value) + "</strong> " + escapeHtml(t.unit) + "</td></tr>"
-            )
-            .join("");
-          const fileBtn = r.attachment
-            ? '<a class="btn btn-outline btn-sm no-print" href="' + r.attachment.dataUrl + '" download="' + escapeHtml(r.attachment.name) + '">Download File</a>'
-            : "";
-          return (
-            '<div class="report-item">' +
-            '<div class="report-head">' +
-            "<div><strong>" + escapeHtml(r.date) + "</strong>" + (r.lab ? " • " + escapeHtml(r.lab) : "") + "</div>" +
-            '<div style="display:flex; gap:6px;">' + fileBtn +
-            '<button type="button" class="btn btn-danger no-print" onclick="deleteReport(\'' + r.id + '\')">Delete</button></div>' +
-            "</div>" +
-            "<table>" + rowsHtml + "</table>" +
-            (r.notes ? '<p class="muted" style="margin:8px 0 0;">Note: ' + escapeHtml(r.notes) + "</p>" : "") +
-            "</div>"
-          );
-        })
-        .join("");
-    }
-
-    function drawTrendChart(reports, metricName) {
-      const chron = [...reports].sort((a, b) => a.date.localeCompare(b.date));
-      const labels = [];
-      const values = [];
-      let unit = "";
-      chron.forEach((r) => {
-        const hit = r.tests.find((t) => t.name === metricName);
-        if (hit) {
-          const num = parseFloat(hit.value);
-          if (!Number.isNaN(num)) {
-            labels.push(r.date);
-            values.push(num);
-            unit = hit.unit || unit;
-          }
-        }
       });
-
-      if (trendChartInstance) trendChartInstance.destroy();
-      const ctx = document.getElementById("trendChart").getContext("2d");
-      trendChartInstance = new Chart(ctx, {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            {
-              label: unit ? metricName + " (" + unit + ")" : metricName,
-              data: values,
-              borderColor: "#0f62fe",
-              backgroundColor: "rgba(15, 98, 254, 0.12)",
-              tension: 0.25,
-              fill: true,
-              pointRadius: 4
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: { y: { beginAtZero: false } }
-        }
-      });
+      await refreshAllViews(patient);
+      showStatus(statusEl, patient + " ki report (" + date + ") save ho gayi.");
     }
-
-    window.deleteReport = async (id) => {
-      await dbDelete("reports", id);
-      await renderReportsAndTrends();
-    };
 
     async function saveMedicine() {
+      const patient = normalizePatientName(document.getElementById("medPatientSelect").value);
       const name = document.getElementById("medName").value.trim();
       if (!name) return;
       await dbPut("medicines", {
         id: "med_" + Date.now(),
+        patient,
         name,
         dose: document.getElementById("medDose").value.trim(),
         timing: document.getElementById("medTiming").value.trim(),
@@ -982,35 +767,237 @@
       document.getElementById("medDose").value = "";
       document.getElementById("medTiming").value = "";
       document.getElementById("medNote").value = "";
-      await renderMedicines();
+      await refreshAllViews(patient);
     }
 
-    async function renderMedicines() {
+    async function refreshAllViews(preferredPatient = "") {
+      const reports = await dbGetAll("reports");
       const meds = await dbGetAll("medicines");
+      const patientSet = new Set();
+      reports.forEach((r) => patientSet.add(r.patient || "Unknown Patient"));
+      meds.forEach((m) => patientSet.add(m.patient || "Unknown Patient"));
+      const patients = Array.from(patientSet).sort();
+
+      document.getElementById("patientDatalist").innerHTML = patients
+        .map((p) => '<option value="' + escapeHtml(p) + '"></option>')
+        .join("");
+
+      const fillSelect = (id) => {
+        const sel = document.getElementById(id);
+        const prev = preferredPatient || sel.value;
+        sel.innerHTML = patients.map((p) => '<option value="' + escapeHtml(p) + '">' + escapeHtml(p) + "</option>").join("");
+        if (prev && patients.includes(prev)) sel.value = prev;
+      };
+      fillSelect("comparePatientSelect");
+      fillSelect("aiPatientSelect");
+      if (preferredPatient) document.getElementById("medPatientSelect").value = preferredPatient;
+
+      renderComparison(reports);
+      renderMeds(meds);
+    }
+
+    function renderComparison(allReports) {
+      const patient = document.getElementById("comparePatientSelect").value;
+      const filter = document.getElementById("compareSearch").value.trim().toLowerCase();
+      const wrap = document.getElementById("comparisonTableWrap");
+      const listEl = document.getElementById("patientReportsList");
+      const metricSel = document.getElementById("trendMetricSelect");
+
+      const pReports = allReports
+        .filter((r) => (r.patient || "Unknown Patient") === patient)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      if (pReports.length === 0) {
+        wrap.innerHTML = '<p class="muted">Is patient ki abhi koi report saved nahi hai.</p>';
+        listEl.innerHTML = "";
+        metricSel.innerHTML = "";
+        if (trendChartInstance) trendChartInstance.destroy();
+        return;
+      }
+
+      const dates = Array.from(new Set(pReports.map((r) => r.date))).sort();
+      const matrix = new Map();
+      pReports.forEach((r) => {
+        r.tests.forEach((t) => {
+          const key = t.name.trim();
+          if (!matrix.has(key)) matrix.set(key, { unit: t.unit || "", vals: {} });
+          matrix.get(key).vals[r.date] = t.value;
+          if (!matrix.get(key).unit && t.unit) matrix.get(key).unit = t.unit;
+        });
+      });
+
+      const testNames = Array.from(matrix.keys()).filter((n) => !filter || n.toLowerCase().includes(filter));
+      let html = "<table><thead><tr><th>Test</th><th>Unit</th>";
+      dates.forEach((d) => { html += "<th>" + escapeHtml(d) + "</th>"; });
+      if (dates.length >= 2) html += "<th>Change</th>";
+      html += "</tr></thead><tbody>";
+
+      testNames.forEach((name) => {
+        const entry = matrix.get(name);
+        html += "<tr><td><strong>" + escapeHtml(name) + "</strong></td><td class='muted'>" + escapeHtml(entry.unit) + "</td>";
+        const numericSeries = [];
+        dates.forEach((d) => {
+          const v = entry.vals[d] !== undefined ? entry.vals[d] : "—";
+          html += "<td>" + escapeHtml(v) + "</td>";
+          const n = parseFloat(v);
+          if (!Number.isNaN(n)) numericSeries.push(n);
+        });
+        if (dates.length >= 2) {
+          if (numericSeries.length >= 2) {
+            const diff = +(numericSeries[numericSeries.length - 1] - numericSeries[numericSeries.length - 2]).toFixed(2);
+            const cls = diff > 0 ? "delta-pos" : diff < 0 ? "delta-neg" : "delta-zero";
+            html += '<td class="' + cls + '">' + (diff > 0 ? "+" + diff : diff) + "</td>";
+          } else {
+            html += '<td class="muted">—</td>';
+          }
+        }
+        html += "</tr>";
+      });
+      html += "</tbody></table>";
+      wrap.innerHTML = html;
+
+      const prevMetric = metricSel.value;
+      metricSel.innerHTML = Array.from(matrix.keys())
+        .map((m) => '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + "</option>")
+        .join("");
+      if (prevMetric && matrix.has(prevMetric)) metricSel.value = prevMetric;
+      drawTrendChart(dates, matrix.get(metricSel.value), metricSel.value);
+
+      listEl.innerHTML = [...pReports]
+        .reverse()
+        .map((r) =>
+          '<div class="report-item"><div class="report-head"><div><strong>' +
+          escapeHtml(r.date) + "</strong> • " + escapeHtml(r.lab || "Lab") + " (" + r.tests.length + " tests)" +
+          '</div><div style="display:flex; gap:6px;">' +
+          (r.attachment ? '<a class="btn btn-outline btn-sm" href="' + r.attachment.dataUrl + '" download="' + escapeHtml(r.attachment.name) + '">File</a>' : "") +
+          '<button type="button" class="btn btn-danger" onclick="deleteReport(\'' + r.id + '\')">Delete</button></div></div></div>'
+        )
+        .join("");
+    }
+
+    function drawTrendChart(dates, entry, label) {
+      if (trendChartInstance) trendChartInstance.destroy();
+      if (!entry) return;
+      const x = [];
+      const y = [];
+      dates.forEach((d) => {
+        const n = parseFloat(entry.vals[d]);
+        if (!Number.isNaN(n)) {
+          x.push(d);
+          y.push(n);
+        }
+      });
+      trendChartInstance = new Chart(document.getElementById("trendChart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: x,
+          datasets: [{
+            label: entry.unit ? label + " (" + entry.unit + ")" : label,
+            data: y,
+            borderColor: "#0f62fe",
+            backgroundColor: "rgba(15,98,254,0.12)",
+            tension: 0.25,
+            fill: true,
+            pointRadius: 4
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: false } } }
+      });
+    }
+
+    function renderMeds(meds) {
       const el = document.getElementById("medsList");
       if (meds.length === 0) {
         el.innerHTML = '<p class="muted">Abhi koi medicine saved nahi hai.</p>';
         return;
       }
       el.innerHTML = meds
-        .map(
-          (m) =>
-            '<div class="report-item">' +
-            '<div class="report-head">' +
-            "<div><strong>" + escapeHtml(m.name) + "</strong> " + escapeHtml(m.dose) +
-            '<div class="muted">' + escapeHtml(m.timing) + " • " + escapeHtml(m.status) + "</div>" +
-            (m.note ? '<div class="muted">' + escapeHtml(m.note) + "</div>" : "") +
-            "</div>" +
-            '<button type="button" class="btn btn-danger no-print" onclick="deleteMed(\'' + m.id + '\')">Delete</button>' +
-            "</div></div>"
+        .map((m) =>
+          '<div class="report-item"><div class="report-head"><div><strong>[' +
+          escapeHtml(m.patient || "Unknown") + "] " + escapeHtml(m.name) + "</strong> " + escapeHtml(m.dose) +
+          '<div class="muted">' + escapeHtml(m.timing) + " • " + escapeHtml(m.status) + "</div>" +
+          (m.note ? '<div class="muted">' + escapeHtml(m.note) + "</div>" : "") +
+          '</div><button type="button" class="btn btn-danger no-print" onclick="deleteMed(\'' + m.id + '\')">Delete</button></div></div>'
         )
         .join("");
     }
 
+    window.deleteReport = async (id) => {
+      await dbDelete("reports", id);
+      await refreshAllViews();
+    };
     window.deleteMed = async (id) => {
       await dbDelete("medicines", id);
-      await renderMedicines();
+      await refreshAllViews();
     };
+
+    async function runAiReview() {
+      const patient = document.getElementById("aiPatientSelect").value;
+      const lang = document.getElementById("aiLanguage").value;
+      const question = document.getElementById("aiQuestion").value.trim();
+      const statusEl = document.getElementById("aiStatus");
+      const outEl = document.getElementById("aiOutput");
+
+      const pReports = (await dbGetAll("reports"))
+        .filter((r) => (r.patient || "Unknown Patient") === patient)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const pMeds = (await dbGetAll("medicines"))
+        .filter((m) => (m.patient || "Unknown Patient") === patient);
+
+      if (pReports.length === 0 && pMeds.length === 0) {
+        showStatus(statusEl, "Is patient ka abhi koi report ya medicine data nahi hai.");
+        return;
+      }
+
+      const apiKey = (localStorage.getItem(KEY_STORAGE) || "").trim();
+      if (!apiKey) {
+        const lines = [
+          "Patient: " + patient + " (" + pReports.length + " reports, " + pMeds.length + " medicines)",
+          "",
+          "Recent Lab Summary:"
+        ];
+        if (pReports.length > 0) {
+          const latest = pReports[pReports.length - 1];
+          const prev = pReports.length >= 2 ? pReports[pReports.length - 2] : null;
+          latest.tests.slice(0, 15).forEach((t) => {
+            const old = prev ? prev.tests.find((o) => o.name.toLowerCase() === t.name.toLowerCase()) : null;
+            lines.push("- " + t.name + ": " + t.value + " " + t.unit + (old ? " (pehle: " + old.value + ")" : ""));
+          });
+        }
+        lines.push("", "Medicines:");
+        pMeds.forEach((m) => lines.push("- " + m.name + " " + m.dose + " | " + m.timing + " [" + m.status + "]"));
+        lines.push("", "Tip: Detailed AI explanation ke liye Backup tab mein Gemini API key save karein. Kisi bhi report ya dawai change ke liye apne doctor se salah lein.");
+        outEl.style.display = "block";
+        outEl.textContent = lines.join("\n");
+        showStatus(statusEl, "Local comparison summary taiyar hai (AI comments ke liye Backup tab mein API key jodein).");
+        return;
+      }
+
+      showStatus(statusEl, "AI detailed comments generate ho rahe hain...");
+      const prompt =
+        "Write in " + lang + ". Review this patient's longitudinal lab reports and medicine list carefully for educational preparation before a doctor visit. Do not diagnose definitively or tell the patient to stop/change prescription doses without their doctor. Explain key trends across dates, notable values, possible links with listed medicines (like renal monitoring, potassium, BP, proteinuria), and 4-5 practical questions for the doctor.\n" +
+        (question ? "User question: " + question + "\n" : "") +
+        "Patient: " + patient + "\nReports JSON: " + JSON.stringify(pReports.map((r) => ({ date: r.date, lab: r.lab, tests: r.tests, notes: r.notes }))) +
+        "\nMedicines JSON: " + JSON.stringify(pMeds);
+
+      try {
+        const resp = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+          }
+        );
+        const data = await resp.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "AI response nahi mila. API key check karein.";
+        outEl.style.display = "block";
+        outEl.textContent = reply;
+        showStatus(statusEl, "AI review complete.");
+      } catch {
+        showStatus(statusEl, "Network ya API key error. Dobara try karein.");
+      }
+    }
 
     function triggerDownload(filename, content, mime) {
       const blob = new Blob([content], { type: mime });
@@ -1022,72 +1009,62 @@
       URL.revokeObjectURL(url);
     }
 
-    async function exportJson() {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        reports: await dbGetAll("reports"),
-        medicines: await dbGetAll("medicines")
-      };
-      triggerDownload("ckd-health-backup.json", JSON.stringify(payload), "application/json");
-      showStatus(document.getElementById("backupStatus"), "JSON backup download ho gaya.");
-    }
-
-    async function exportCsv() {
-      const reports = (await dbGetAll("reports")).sort((a, b) => a.date.localeCompare(b.date));
-      const lines = [["Date", "Lab", "Test", "Value", "Unit", "Notes"]];
-      reports.forEach((r) => {
-        r.tests.forEach((t) => {
-          lines.push(
-            [r.date, r.lab, t.name, t.value, t.unit, r.notes].map((v) => '"' + String(v || "").replace(/"/g, '""') + '"')
-          );
-        });
-      });
-      triggerDownload("ckd-lab-records.csv", lines.map((l) => l.join(",")).join("\n"), "text/csv");
-      showStatus(document.getElementById("backupStatus"), "CSV table download ho gaya.");
-    }
-
-    async function importJson(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      const statusEl = document.getElementById("backupStatus");
-      try {
-        const parsed = JSON.parse(await file.text());
-        for (const r of parsed.reports || []) await dbPut("reports", r);
-        for (const m of parsed.medicines || []) await dbPut("medicines", m);
-        showStatus(statusEl, "Backup successfully restore ho gaya.");
-        await renderReportsAndTrends();
-        await renderMedicines();
-      } catch {
-        showStatus(statusEl, "Invalid JSON backup file.");
-      }
-    }
-
     async function init() {
       db = await openDB();
       document.getElementById("reportDate").value = new Date().toISOString().slice(0, 10);
-      addTestRow("Serum Creatinine", "", "mg/dL");
-      addTestRow("GFR Estimated", "", "mL/min/1.73m2");
-      addTestRow("Protein Creatinine Ratio (Urine)", "", "ratio");
+      addTestRow("", "", "");
+      document.getElementById("geminiKeyInput").value = localStorage.getItem(KEY_STORAGE) || "";
 
-      document.querySelectorAll(".pill").forEach((pill) => {
-        pill.addEventListener("click", () => addTestRow(pill.dataset.name, "", pill.dataset.unit));
-      });
-      document.getElementById("addCustomRowBtn").addEventListener("click", () => addTestRow("", "", ""));
-      document.getElementById("clearRowsBtn").addEventListener("click", () => {
-        document.getElementById("testRows").innerHTML = "";
-        addTestRow("", "", "");
-      });
-      document.getElementById("reportFile").addEventListener("change", runAutoRead);
-      document.getElementById("scanOcrBtn").addEventListener("click", runAutoRead);
-      document.getElementById("loadPrevHistoryBtn").addEventListener("click", loadLalHistoryPreset);
-      document.getElementById("saveReportBtn").addEventListener("click", saveReport);
+      document.getElementById("reportFile").addEventListener("change", handleFileUpload);
+      document.getElementById("rescanBtn").addEventListener("click", handleFileUpload);
+      document.getElementById("addRowBtn").addEventListener("click", () => addTestRow("", "", ""));
+      document.getElementById("saveReportBtn").addEventListener("click", saveReportManual);
       document.getElementById("saveMedBtn").addEventListener("click", saveMedicine);
-      document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
-      document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
-      document.getElementById("importJsonFile").addEventListener("change", importJson);
-      document.getElementById("trendMetricSelect").addEventListener("change", async (e) => {
-        const reports = await dbGetAll("reports");
-        drawTrendChart(reports, e.target.value);
+      document.getElementById("comparePatientSelect").addEventListener("change", async () => renderComparison(await dbGetAll("reports")));
+      document.getElementById("compareSearch").addEventListener("input", async () => renderComparison(await dbGetAll("reports")));
+      document.getElementById("trendMetricSelect").addEventListener("change", async () => renderComparison(await dbGetAll("reports")));
+      document.getElementById("runAiBtn").addEventListener("click", runAiReview);
+
+      document.getElementById("saveKeyBtn").addEventListener("click", () => {
+        localStorage.setItem(KEY_STORAGE, document.getElementById("geminiKeyInput").value.trim());
+        showStatus(document.getElementById("keyStatus"), "Gemini API key browser mein save ho gayi.");
+      });
+      document.getElementById("clearKeyBtn").addEventListener("click", () => {
+        localStorage.removeItem(KEY_STORAGE);
+        document.getElementById("geminiKeyInput").value = "";
+        showStatus(document.getElementById("keyStatus"), "API key hata di gayi.");
+      });
+
+      document.getElementById("exportJsonBtn").addEventListener("click", async () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          reports: await dbGetAll("reports"),
+          medicines: await dbGetAll("medicines")
+        };
+        triggerDownload("multi-patient-backup.json", JSON.stringify(payload), "application/json");
+        showStatus(document.getElementById("backupStatus"), "JSON backup download ho gaya.");
+      });
+
+      document.getElementById("exportCsvBtn").addEventListener("click", async () => {
+        const reports = (await dbGetAll("reports")).sort((a, b) => a.date.localeCompare(b.date));
+        const rows = [["Patient", "Date", "Lab", "Test", "Value", "Unit"]];
+        reports.forEach((r) => {
+          r.tests.forEach((t) => {
+            rows.push([r.patient, r.date, r.lab, t.name, t.value, t.unit].map((v) => '"' + String(v || "").replace(/"/g, '""') + '"'));
+          });
+        });
+        triggerDownload("multi-patient-comparison.csv", rows.map((l) => l.join(",")).join("\n"), "text/csv");
+        showStatus(document.getElementById("backupStatus"), "CSV export download ho gaya.");
+      });
+
+      document.getElementById("importJsonFile").addEventListener("change", async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const parsed = JSON.parse(await file.text());
+        for (const r of parsed.reports || []) await dbPut("reports", r);
+        for (const m of parsed.medicines || []) await dbPut("medicines", m);
+        await refreshAllViews();
+        showStatus(document.getElementById("backupStatus"), "Backup restore ho gaya.");
       });
 
       document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -1099,8 +1076,7 @@
         });
       });
 
-      await renderReportsAndTrends();
-      await renderMedicines();
+      await refreshAllViews();
     }
 
     init();
