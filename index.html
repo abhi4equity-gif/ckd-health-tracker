@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CKD Health & Medicine Tracker</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -173,14 +174,14 @@
 <body>
   <header>
     <h1>CKD Health Tracker</h1>
-    <p>Reports (OCR Scan + Manual), Dynamic Tests &amp; Medicines</p>
+    <p>Auto-Scan (Photo + PDF), Dynamic Tests &amp; Medicines</p>
   </header>
 
   <main>
-    <!-- TAB 1: ADD / SCAN REPORT -->
+    <!-- TAB 1: ADD / AUTO-SCAN REPORT -->
     <section id="tab-add" class="tab-panel active">
       <div class="card">
-        <h2>1. Report Photo / PDF Upload &amp; OCR Scan</h2>
+        <h2>1. Report Photo / PDF Upload (Auto-Read)</h2>
         <div class="grid-2">
           <div>
             <label for="reportDate">Report Date</label>
@@ -192,22 +193,22 @@
           </div>
         </div>
         <div style="margin-top:10px;">
-          <label for="reportFile">Upload Report Image (JPG/PNG) or PDF</label>
+          <label for="reportFile">Upload Report Photo (JPG/PNG) or PDF</label>
           <input type="file" id="reportFile" accept="image/*,application/pdf" />
-          <p class="muted" style="margin:4px 0 0;">OCR scan JPG/PNG photo par kaam karta hai. PDF file attachment ke roop mein save hogi aur values neeche manual enter/edit kar sakte hain.</p>
+          <p class="muted" style="margin:4px 0 0;">Photo ya PDF select karte hi data apne-aap read hokar neeche fill ho jayega (digital aur scanned dono PDF support hain).</p>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-accent" id="scanOcrBtn">Scan Photo (Auto-Fill OCR)</button>
+          <button type="button" class="btn btn-accent btn-sm" id="scanOcrBtn">Re-Scan File</button>
         </div>
         <div id="ocrStatus" class="status"></div>
         <details id="ocrRawWrap" style="margin-top:8px; display:none;">
-          <summary class="muted" style="cursor:pointer;">Scanned raw text dekhein</summary>
+          <summary class="muted" style="cursor:pointer;">Read kiya hua raw text dekhein</summary>
           <textarea id="ocrRawText" readonly style="margin-top:6px; min-height:90px; font-size:12px;"></textarea>
         </details>
       </div>
 
       <div class="card">
-        <h2>2. Test Values (Har Mahine Prescription ke Hisaab Se)</h2>
+        <h2>2. Test Values (Check &amp; Edit Karein)</h2>
         <div style="margin-bottom:8px;">
           <span class="muted">Quick add:</span><br />
           <span class="pill" data-name="Serum Creatinine" data-unit="mg/dL">+ Creatinine</span>
@@ -333,6 +334,11 @@
   </nav>
 
   <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
     const DB_NAME = "ckd_health_tracker_v1";
     const DB_VERSION = 1;
     let db;
@@ -417,63 +423,151 @@
     }
 
     const OCR_PATTERNS = [
-      { name: "Serum Creatinine", unit: "mg/dL", regex: /(?:serum\s*)?creatinine[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "eGFR", unit: "mL/min/1.73m²", regex: /e?gfr[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "24h Urine Protein", unit: "g/day", regex: /(?:24\s*h(?:our|r)?\s*)?urine\s*protein[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "uACR", unit: "mg/g", regex: /(?:u?acr|albumin\s*\/?\s*creatinine\s*ratio)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "uPCR", unit: "mg/g", regex: /(?:u?pcr|protein\s*\/?\s*creatinine\s*ratio)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Potassium", unit: "mEq/L", regex: /potassium[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Sodium", unit: "mEq/L", regex: /sodium[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Phosphorus", unit: "mg/dL", regex: /phosphor(?:us|ous)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Calcium", unit: "mg/dL", regex: /calcium[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Blood Urea", unit: "mg/dL", regex: /(?:blood\s*)?urea(?!\s*nitrogen)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "BUN", unit: "mg/dL", regex: /\bbun\b[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Uric Acid", unit: "mg/dL", regex: /uric\s*acid[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "Hemoglobin", unit: "g/dL", regex: /(?:ha?emoglobin|\bhb\b)[^\d\n]{0,25}(\d+(?:\.\d+)?)/i },
-      { name: "HbA1c", unit: "%", regex: /hba1c[^\d\n]{0,25}(\d+(?:\.\d+)?)/i }
+      { name: "Serum Creatinine", unit: "mg/dL", regex: /(?:serum\s*)?creatinine[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "eGFR", unit: "mL/min/1.73m²", regex: /e?gfr[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "24h Urine Protein", unit: "g/day", regex: /(?:24\s*h(?:our|r)?\s*)?urine\s*protein[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "uACR", unit: "mg/g", regex: /(?:u?acr|albumin\s*\/?\s*creatinine\s*ratio)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "uPCR", unit: "mg/g", regex: /(?:u?pcr|protein\s*\/?\s*creatinine\s*ratio)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Potassium", unit: "mEq/L", regex: /potassium[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Sodium", unit: "mEq/L", regex: /sodium[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Chloride", unit: "mEq/L", regex: /chloride[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Bicarbonate", unit: "mEq/L", regex: /(?:bicarbonate|hco3)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Phosphorus", unit: "mg/dL", regex: /phosphor(?:us|ous)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Calcium", unit: "mg/dL", regex: /calcium[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Blood Urea", unit: "mg/dL", regex: /(?:blood\s*)?urea(?!\s*nitrogen)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "BUN", unit: "mg/dL", regex: /\bbun\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Uric Acid", unit: "mg/dL", regex: /uric\s*acid[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Albumin", unit: "g/dL", regex: /(?:serum\s*)?albumin(?!\s*\/?\s*creatinine)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Total Protein", unit: "g/dL", regex: /total\s*protein[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Hemoglobin", unit: "g/dL", regex: /(?:ha?emoglobin|\bhb\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "HbA1c", unit: "%", regex: /hba1c[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Fasting Glucose", unit: "mg/dL", regex: /(?:fasting\s*(?:blood\s*)?(?:glucose|sugar)|\bfbs\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "Vitamin D", unit: "ng/mL", regex: /vitamin\s*d[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "PTH", unit: "pg/mL", regex: /(?:intact\s*)?\bpth\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i },
+      { name: "TSH", unit: "uIU/mL", regex: /\btsh\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i }
     ];
 
-    async function runOcr() {
+    const MONTHS = {
+      jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+      jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12"
+    };
+
+    function parseAndFillFromText(text) {
+      document.getElementById("ocrRawWrap").style.display = "block";
+      document.getElementById("ocrRawText").value = text;
+
+      const isoMatch = text.match(/\b(20\d{2})[-\/.](0?[1-9]|1[0-2])[-\/.](0?[1-9]|[12]\d|3[01])\b/);
+      const dmyMatch = text.match(/\b(0?[1-9]|[12]\d|3[01])[-\/.](0?[1-9]|1[0-2])[-\/.](20\d{2})\b/);
+      const monMatch = text.match(/\b(0?[1-9]|[12]\d|3[01])[-\s]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\s,]+(20\d{2})\b/i);
+      if (isoMatch) {
+        document.getElementById("reportDate").value =
+          isoMatch[1] + "-" + isoMatch[2].padStart(2, "0") + "-" + isoMatch[3].padStart(2, "0");
+      } else if (dmyMatch) {
+        document.getElementById("reportDate").value =
+          dmyMatch[3] + "-" + dmyMatch[2].padStart(2, "0") + "-" + dmyMatch[1].padStart(2, "0");
+      } else if (monMatch) {
+        const mm = MONTHS[monMatch[2].slice(0, 3).toLowerCase()];
+        document.getElementById("reportDate").value =
+          monMatch[3] + "-" + mm + "-" + monMatch[1].padStart(2, "0");
+      }
+
+      const matchedNames = new Set();
+      let matched = 0;
+      for (const item of OCR_PATTERNS) {
+        const m = text.match(item.regex);
+        if (m && m[1]) {
+          addTestRow(item.name, m[1], item.unit);
+          matchedNames.add(item.name.toLowerCase());
+          matched++;
+        }
+      }
+
+      const genericLineRegex = /^([A-Za-z][A-Za-z0-9\s\/\(\)\-]{2,34}?)\s{1,}(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/day|mg\/g|mEq\/L|mmol\/L|ng\/mL|pg\/mL|uIU\/mL|mIU\/L|%|U\/L)/i;
+      const lines = text.split(/\r?\n/);
+      for (const line of lines) {
+        const gm = line.trim().match(genericLineRegex);
+        if (gm) {
+          const cleanName = gm[1].trim();
+          const lower = cleanName.toLowerCase();
+          const alreadyHas = Array.from(matchedNames).some((n) => n.includes(lower) || lower.includes(n));
+          if (!alreadyHas && !/^(ref|normal|range|page|age|sex|id|date)/i.test(cleanName)) {
+            addTestRow(cleanName, gm[2], gm[3]);
+            matchedNames.add(lower);
+            matched++;
+          }
+        }
+      }
+
+      return matched;
+    }
+
+    async function extractTextFromPdf(file, statusEl) {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let combinedText = "";
+      const maxPages = Math.min(pdf.numPages, 5);
+
+      for (let i = 1; i <= maxPages; i++) {
+        showStatus(statusEl, "PDF page " + i + "/" + maxPages + " read ho raha hai...");
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const pageStr = content.items.map((it) => it.str).join(" ");
+        combinedText += pageStr + "\n";
+      }
+
+      if (combinedText.trim().length < 40) {
+        combinedText = "";
+        for (let i = 1; i <= maxPages; i++) {
+          showStatus(statusEl, "Scanned PDF page " + i + "/" + maxPages + " OCR ho raha hai...");
+          const page = await pdf.getPage(i);
+          const viewport = page.getViewport({ scale: 2.0 });
+          const canvas = document.createElement("canvas");
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+          const ocrRes = await Tesseract.recognize(canvas, "eng");
+          combinedText += (ocrRes.data.text || "") + "\n";
+        }
+      }
+      return combinedText;
+    }
+
+    async function runAutoRead() {
       const fileInput = document.getElementById("reportFile");
       const statusEl = document.getElementById("ocrStatus");
       const file = fileInput.files[0];
       if (!file) {
-        showStatus(statusEl, "Pehle report ki photo (JPG/PNG) select karein.");
+        showStatus(statusEl, "Pehle report ki photo (JPG/PNG) ya PDF select karein.");
         return;
       }
-      if (!file.type.startsWith("image/")) {
-        showStatus(statusEl, "PDF auto-scan browser mein supported nahi hai; PDF attach ho jayegi, values neeche manual fill karein.");
-        return;
-      }
-      showStatus(statusEl, "Photo scan ho rahi hai... (pehli baar 10-20 sec lag sakte hain)");
       try {
-        const result = await Tesseract.recognize(file, "eng", {
-          logger: (m) => {
-            if (m.status === "recognizing text") {
-              showStatus(statusEl, "Scanning: " + Math.round((m.progress || 0) * 100) + "%");
+        let extracted = "";
+        if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+          extracted = await extractTextFromPdf(file, statusEl);
+        } else if (file.type.startsWith("image/")) {
+          showStatus(statusEl, "Photo scan ho rahi hai... (pehli baar 10-20 sec lag sakte hain)");
+          const result = await Tesseract.recognize(file, "eng", {
+            logger: (m) => {
+              if (m.status === "recognizing text") {
+                showStatus(statusEl, "Scanning: " + Math.round((m.progress || 0) * 100) + "%");
+              }
             }
-          }
-        });
-        const text = result.data.text || "";
-        document.getElementById("ocrRawWrap").style.display = "block";
-        document.getElementById("ocrRawText").value = text;
-
-        let matched = 0;
-        for (const item of OCR_PATTERNS) {
-          const m = text.match(item.regex);
-          if (m && m[1]) {
-            addTestRow(item.name, m[1], item.unit);
-            matched++;
-          }
+          });
+          extracted = result.data.text || "";
+        } else {
+          showStatus(statusEl, "Sirf JPG/PNG photo ya PDF file select karein.");
+          return;
         }
+
+        const matched = parseAndFillFromText(extracted);
         showStatus(
           statusEl,
           matched > 0
-            ? matched + " test values auto-fill hue. Save karne se pehle decimal aur numbers zaroor verify karein."
-            : "Text scan hua, par standard test names match nahi hue. Raw text dekhkar manual entry karein."
+            ? matched + " test values apne-aap fill ho gayi. Save karne se pehle numbers aur decimal zaroor check karein."
+            : "File read hui, par standard test rows match nahi hui. Raw text dekhkar manual edit karein."
         );
       } catch (err) {
-        showStatus(statusEl, "OCR scan fail hua. Internet check karein ya manual entry karein.");
+        showStatus(statusEl, "Auto-read fail hua. Internet check karein ya neeche manual entry karein.");
       }
     }
 
@@ -742,7 +836,8 @@
         pill.addEventListener("click", () => addTestRow(pill.dataset.name, "", pill.dataset.unit));
       });
       document.getElementById("addCustomRowBtn").addEventListener("click", () => addTestRow("", "", ""));
-      document.getElementById("scanOcrBtn").addEventListener("click", runOcr);
+      document.getElementById("reportFile").addEventListener("change", runAutoRead);
+      document.getElementById("scanOcrBtn").addEventListener("click", runAutoRead);
       document.getElementById("saveReportBtn").addEventListener("click", saveReport);
       document.getElementById("saveMedBtn").addEventListener("click", saveMedicine);
       document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
